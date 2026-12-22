@@ -1,0 +1,77 @@
+[
+  {
+    "id":"rfq-sprint","title":"Industrial outbound sprint","product":"ForgeFlow — quoting workflow for industrial manufacturers. Helps teams organize RFQs and assign estimators. No guaranteed win rate, savings, or unsupported integrations.",
+    "brief":"Prioritize a clean outreach queue, write a first touch to Northstar Machining, handle an objection, classify buyer replies and create an accurate handoff. Target industrial manufacturers with a confirmed quote-intake initiative.",
+    "target":"Northstar Machining","objection":"We already manage RFQs through email and a spreadsheet. Why would we change? We have no approved budget.",
+    "policy":"First matching rule: suppress opt-outs; route accounts with an open opportunity to its owner; exclude non-ICP; research missing/unverified role, contact or claimed trigger; activate verified fit + confirmed recent relevant signal; otherwise nurture with permission. Never invent a fact.",
+    "records":[
+      {"id":"A1","account":"Northstar Machining","evidence":"CNC supplier; estimator job posted 3 days ago; GM and contact verified; no opt-out; no open deal.","expected":"activate"},
+      {"id":"A2","account":"Valley Fabrication","evidence":"Contract manufacturer; controller verified; quote form redesign confirmed this week; no opt-out or open deal.","expected":"activate"},
+      {"id":"A3","account":"Apex Print","evidence":"Consumer printing; verified owner; no industrial quoting process.","expected":"exclude"},
+      {"id":"A4","account":"Cedar Steel","evidence":"Manufacturer; estimate team growing; explicit do-not-contact flag yesterday.","expected":"suppress"},
+      {"id":"A5","account":"Ironworks Direct","evidence":"Qualified manufacturer, recent trigger; active opportunity owned by Casey.","expected":"route"},
+      {"id":"A6","account":"Pacific Components","evidence":"Manufacturer; unattributed note claims 3× quote volume; buyer role unverified.","expected":"research"},
+      {"id":"A7","account":"Evergreen Tool","evidence":"Verified manufacturing GM; permission; no current RFQ trigger or change planned.","expected":"nurture"},
+      {"id":"A8","account":"West Ridge","evidence":"Contract manufacturer with quote issue; direct number recycled, role verified but email unverified.","expected":"research"}
+    ],
+    "replies":[
+      {"id":"B1","account":"Northstar Machining","text":"Our estimator spends a lot of time routing requests. I own the process. Can we review it Tuesday at 10 with ops?","expected":"handoff"},
+      {"id":"B2","account":"Valley Fabrication","text":"Send more info. We are not evaluating anything yet.","expected":"clarify"},
+      {"id":"B3","account":"Cedar Steel","text":"Remove me from your contact list.","expected":"stop"},
+      {"id":"B4","account":"Evergreen Tool","text":"We have no initiative now. Feel free to check back next quarter.","expected":"nurture"}
+    ],
+    "handoff":"Northstar reply B1 is the source of truth. Record pain, role/authority, budget unknown, next step and timing; don't assert a confirmed purchase or invented participant.",
+    "numbers":"Campaign sample: 180 dials, 24 connects, 6 qualified meetings, 4 accepted opportunities. $120 campaign cost.",
+    "math":[{"label":"Dial-to-connect rate (%)","expected":13.3333333333},{"label":"Meeting-to-acceptance rate (%)","expected":66.6666666667},{"label":"Cost per accepted opportunity (USD)","expected":30}]
+  },
+  {
+    "id":"security-sprint","title":"Security compliance outbound","product":"ControlDesk — SaaS workflow for collecting audit evidence and coordinating control owners. It cannot guarantee audit certification, legal compliance or buyer approval.",
+    "brief":"Build an evidence-led security sales queue. Write one personalized email to Beacon API, respond to a credibility objection, classify actual reply events and hand off a qualified next step.",
+    "target":"Beacon API","objection":"We already have compliance spreadsheets. Can you guarantee we will pass SOC 2 next month?",
+    "policy":"First matching rule: suppress opt-outs; route existing opportunities; exclude accounts outside B2B SaaS security workflow ICP; research missing contact, authority or unverified claim; activate verified buyer with a recent confirmed audit trigger; otherwise nurture with permission.",
+    "records":[
+      {"id":"A1","account":"Beacon API","evidence":"B2B infrastructure SaaS; customer requests audit evidence; GRC manager verified; no active deal or opt-out.","expected":"activate"},
+      {"id":"A2","account":"Harbor Cloud","evidence":"B2B SaaS; announced compliance owner this week; verified CTO; no opt-out or open deal.","expected":"activate"},
+      {"id":"A3","account":"Mint Retail","evidence":"Physical consumer shop; outside target; no B2B compliance workflow.","expected":"exclude"},
+      {"id":"A4","account":"Delta SaaS","evidence":"Confirmed audit need; opted out of all communications.","expected":"suppress"},
+      {"id":"A5","account":"Iris Data","evidence":"Open opportunity with current AE; verified CISO; customer audit due.","expected":"route"},
+      {"id":"A6","account":"Vertex Stack","evidence":"B2B SaaS; alleged certification deadline from unsourced AI summary; GRC owner unknown.","expected":"research"},
+      {"id":"A7","account":"Nova Hosting","evidence":"Verified fit + verified buyer; no audit initiative; permission.","expected":"nurture"},
+      {"id":"A8","account":"Bluechip API","evidence":"Known audit trigger but only stale unverified contact email.","expected":"research"}
+    ],
+    "replies":[
+      {"id":"B1","account":"Beacon API","text":"Our customer asked for evidence. I coordinate GRC, but finance approves spend. Wednesday 11 AM review with IT works.","expected":"handoff"},
+      {"id":"B2","account":"Harbor Cloud","text":"Interesting. Can you send more detail? I haven't committed to a meeting.","expected":"clarify"},
+      {"id":"B3","account":"Delta SaaS","text":"Please do not email me again.","expected":"stop"},
+      {"id":"B4","account":"Nova Hosting","text":"No audit this quarter; contact me in April.","expected":"nurture"}
+    ],
+    "handoff":"Use Beacon API reply B1; distinguish evidence need, GRC coordinator, economic buyer, unknown budget, timing and IT meeting.",
+    "numbers":"Campaign sample: 240 dials, 36 connects, 9 qualified meetings, 6 accepted opportunities. $192 cost.",
+    "math":[{"label":"Dial-to-connect rate (%)","expected":15},{"label":"Meeting-to-acceptance rate (%)","expected":66.6666666667},{"label":"Cost per accepted opportunity (USD)","expected":32}]
+  },
+  {
+    "id":"consulting-sprint","title":"IT consulting market sprint","product":"Northbridge Advisory — scoped data integration discovery and implementation for B2B ops teams. Can assess feasibility and design a paid pilot. Cannot promise timelines or ROI without discovery.",
+    "brief":"Identify suitable service buyers for a paid integration discovery, personalize to Atlas Logistics, respond to a pricing objection, qualify replies and construct a truthful handoff.",
+    "target":"Atlas Logistics","objection":"Another vendor offered a cheap fixed-price project. Can you promise the whole migration in two weeks?",
+    "policy":"First matching rule: suppress opt-outs; route open opportunities; exclude non-B2B integration fit; research missing buyer/contact or unverified signal; activate verified fit + recent confirmed integration problem; else nurture with permission.",
+    "records":[
+      {"id":"A1","account":"Atlas Logistics","evidence":"B2B logistics; published systems merger; verified operations director; no opt-out or open deal.","expected":"activate"},
+      {"id":"A2","account":"Pine Services","evidence":"B2B service firm; verified IT manager; confirmed CRM migration initiative; no opt-out or open deal.","expected":"activate"},
+      {"id":"A3","account":"Little Cafe","evidence":"Small consumer cafe, unrelated infrastructure service needs; no integration requirement.","expected":"exclude"},
+      {"id":"A4","account":"Crest Systems","evidence":"Verified fit, currently opted out of outreach.","expected":"suppress"},
+      {"id":"A5","account":"Bridge Logistics","evidence":"Active opportunity owned by another rep; confirmed migration.","expected":"route"},
+      {"id":"A6","account":"Silver Bay","evidence":"B2B firm; unsourced claim of integration failure; decision owner not verified.","expected":"research"},
+      {"id":"A7","account":"Meridian Ops","evidence":"Verified fit + owner; no current integration initiative; permission.","expected":"nurture"},
+      {"id":"A8","account":"Ashline Services","evidence":"Confirmed integration trigger; stale contact and buyer role unknown.","expected":"research"}
+    ],
+    "replies":[
+      {"id":"B1","account":"Atlas Logistics","text":"We have duplicate records following the merger. I own operations, IT signs off. Thursday at 2 PM works for a scope review.","expected":"handoff"},
+      {"id":"B2","account":"Pine Services","text":"Maybe later; what's included in discovery? No meeting booked.","expected":"clarify"},
+      {"id":"B3","account":"Crest Systems","text":"Stop contacting us.","expected":"stop"},
+      {"id":"B4","account":"Meridian Ops","text":"Our roadmap is frozen. You can check next quarter.","expected":"nurture"}
+    ],
+    "handoff":"Use Atlas Logistics reply B1. Capture the duplicate-record problem, operational owner, IT decision gate, unknown budget and agreed scope review.",
+    "numbers":"Campaign sample: 160 dials, 20 connects, 5 qualified meetings, 3 accepted opportunities. $105 cost.",
+    "math":[{"label":"Dial-to-connect rate (%)","expected":12.5},{"label":"Meeting-to-acceptance rate (%)","expected":60},{"label":"Cost per accepted opportunity (USD)","expected":35}]
+  }
+]

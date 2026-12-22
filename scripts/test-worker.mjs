@@ -201,3 +201,115 @@ assert.equal(new Set(Object.values(source.catalog).filter(c=>c.track==="ae").map
 assert.equal(new Set(Object.values(source.catalog).filter(c=>c.track==="cycle").map(c=>c.fields.find(f=>f.key==="roi").prompt)).size,10);
 assert.equal(new Set(Object.values(source.catalog).filter(c=>c.track==="revops").map(c=>c.fields.find(f=>f.key==="calc").prompt)).size,10);
 console.log("PASS: 62 unique operational workbenches, 52 independently validated queues, ten actual rule execution labs plus SQLite; visible/withheld data separation, unseen-case failure, generated output, invalid actions and cross-account isolation; all numeric packets vary by level.");
+
+// Human vs AI: genuine generation path and blinded judge mocked only at the NVIDIA boundary.
+const duelUser="duelist",gameSource=JSON.parse(readFileSync(new URL("../src/game-data.json",import.meta.url),"utf8"));
+const gcat=ok(await api("game/catalog",undefined,""));assert.equal(gcat.cases.length,3);assert.ok(gcat.cases.every(c=>!c.records&&!c.math));
+assert.equal((await api("game/start",{case_id:"rfq-sprint"},"")).status,401);
+let started=ok(await api("game/start",{case_id:"rfq-sprint"},duelUser)),g=started.game,gc=started.case;
+assert.equal(g.deadline-g.created,900);assert.equal(gc.records.length,8);assert.equal(gc.replies.length,4);assert.ok(gc.records.every(r=>r.expected===undefined));assert.ok(gc.math.every(m=>m.expected===undefined));
+assert.equal((await api("game/match?id="+g.id,undefined,"outsider")).status,404);
+const fixture=gameSource[0],guess={};
+for(const r of gc.records)guess["q_"+r.id]=fixture.records.find(x=>x.account===r.account).expected;
+for(const r of gc.replies)guess["r_"+r.id]=fixture.replies.find(x=>x.id===r.id).expected;
+const [dials,connects,meetings,accepted,cost]=g.variant.numbers;
+Object.assign(guess,{m_0:String(100*connects/dials),m_1:String(100*accepted/meetings),m_2:String(cost/accepted),email:"Test-only human email: estimator hire verified; may we review intake? <script>alert(1)</script>",response:"Test-only human response: no guarantee, how is quote intake measured?",handoff:"Test-only human handoff: process owner, budget unknown, Tuesday review."});
+assert.equal((await api("game/save",{id:g.id,answers:{...guess,q_A1:"invalid"}},duelUser)).status,400);
+assert.equal((await api("game/save",{id:g.id,answers:guess},"outsider")).status,404);
+g=ok(await api("game/save",{id:g.id,answers:guess},duelUser)).game;assert.equal(g.human.email,guess.email);
+assert.equal((await api("game/finish",{id:g.id,answers:guess},duelUser)).status,400);
+assert.equal(ok(await api("game/match?id="+g.id,undefined,duelUser)).game.status,"draft");
+let generation=0,judging=0,failFirst=true,receivedCase=null;
+const priorFetch=globalThis.fetch;
+globalThis.fetch=async(url,opts)=>{
+ const b=JSON.parse(opts.body),system=b.messages[0].content,last=JSON.parse(b.messages.at(-1).content);
+ let content;
+ if(system.includes("AI competitor in a timed")){
+  generation++;assert.equal(url,"https://integrate.api.nvidia.com/v1/chat/completions");assert.equal(opts.headers.Authorization,"Bearer test-key");
+  assert.ok(last.records.every(r=>!Object.hasOwn(r,"expected")));assert.ok(last.math.every(r=>!Object.hasOwn(r,"expected")));receivedCase=last;
+  if(failFirst){failFirst=false;return Response.json({choices:[{message:{content:"invalid"}}]})}
+  const answer={...guess,q_A1:guess.q_A1==="research"?"activate":"research",email:"AI wrote a fixture email",response:"AI wrote a fixture response",handoff:"AI wrote a fixture handoff"};
+  content=JSON.stringify(answer);
+ }else if(system.includes("Blindly grade two anonymized")){
+  judging++;assert.deepEqual(Object.keys(last.entries).sort(),["A","B"]);
+  for(const v of Object.values(last.entries))assert.deepEqual(Object.keys(v).sort(),["email","handoff","response"]);
+  content=JSON.stringify(Object.fromEntries(Object.entries(last.entries).map(([side,v])=>[side,{outreach:{score:v.email.startsWith("Test-only")?9:7,evidence:v.email,feedback:"Fixture evaluation, not a live AI score"},judgment:{score:v.response.startsWith("Test-only")?9:7,evidence:v.response,feedback:"Fixture evaluation"}}])));
+ }else return priorFetch(url,opts);
+ return Response.json({choices:[{message:{content}}]});
+};
+assert.equal((await api("game/finish",{id:g.id,answers:guess},duelUser,"test-key")).status,502);
+const locked=ok(await api("game/match?id="+g.id,undefined,duelUser)).game;assert.equal(locked.status,"pending");assert.equal(locked.human.email,guess.email);assert.equal(locked.result,null);
+assert.equal((await api("game/save",{id:g.id,answers:{...guess,email:"changed"}},duelUser)).status,400);
+const duel=ok(await api("game/finish",{id:g.id,answers:{...guess,email:"changed"}},duelUser,"test-key")).game;
+assert.deepEqual(receivedCase,gc);assert.equal(duel.human.email,guess.email);assert.equal(duel.result.human.score,9.6);assert.equal(duel.result.winner,"human");assert.equal(duel.result.human.metrics.length,5);
+assert.ok(duel.result.ai.metrics.every(m=>m.score>=0&&m.score<=10));assert.equal(generation,2);assert.equal(judging,1);
+assert.equal(ok(await api("game/finish",{id:g.id},duelUser,"test-key")).game.result.human.score,9.6);assert.equal(generation,2);
+globalThis.fetch=priorFetch;
+// Scored, opt-in proof only. Score-only proof excludes artifacts, then work proof
+// explicitly exposes selected authored material while escaping markup and no user ID.
+const pv=ok(await api("share/preview",{type:"game",id:g.id,include_artifact:false},duelUser)).preview;
+assert.equal(pv.score,9.6);assert.equal(pv.artifact,undefined);assert.equal(pv.opponent,duel.result.ai.score);
+assert.equal((await api("share/publish",{type:"game",id:g.id,consent:false},duelUser)).status,400);
+assert.equal((await api("share/preview",{type:"game",id:g.id}, "outsider")).status,404);
+let sh=ok(await api("share/publish",{type:"game",id:g.id,consent:true,include_artifact:false},duelUser)).share;
+assert.equal(ok(await api("share",undefined,"outsider")).shares.length,0);
+let response=await worker.fetch(new Request("https://meritlane.example"+sh.url),env);assert.equal(response.status,200);let markup=await response.text();
+assert.ok(markup.includes("Human wins")&&markup.includes("9.6"));assert.ok(!markup.includes(guess.email)&&!markup.includes(duelUser)&&!markup.includes(g.id));
+assert.equal((await api("share/revoke",{id:sh.id},"outsider")).status,404);
+ok(await api("share/revoke",{id:sh.id},duelUser));assert.equal((await worker.fetch(new Request("https://meritlane.example"+sh.url),env)).status,404);
+sh=ok(await api("share/publish",{type:"game",id:g.id,consent:true,include_artifact:true},duelUser)).share;
+markup=await (await worker.fetch(new Request("https://meritlane.example"+sh.url),env)).text();
+assert.ok(markup.includes("Test-only human email")&&markup.includes("&lt;script&gt;"));assert.ok(!markup.includes("<script>alert(1)</script>"));
+ok(await api("game/delete",{id:g.id},duelUser));assert.equal((await worker.fetch(new Request("https://meritlane.example"+sh.url),env)).status,404);
+for(const case_id of ["security-sprint","consulting-sprint"]){const a=ok(await api("game/start",{case_id},duelUser)).game;ok(await api("game/delete",{id:a.id},duelUser))}
+assert.equal((await api("game/start",{case_id:"rfq-sprint"},duelUser)).status,429);
+const gtmProof=ok(await api("practice",undefined,labUser)).attempts.find(a=>a.challenge==="gtm-1"&&a.result?.lab&&a.result.passed);
+assert.ok(gtmProof);
+const gp=ok(await api("share/publish",{type:"gtm",id:gtmProof.id,consent:true,include_artifact:true},labUser)).share;
+markup=await (await worker.fetch(new Request("https://meritlane.example"+gp.url),env)).text();
+assert.ok(markup.includes("SQL")&&markup.includes("Execution records")&&markup.includes("10.0"));
+await api("practice/delete",{id:gtmProof.id},labUser);assert.equal((await worker.fetch(new Request("https://meritlane.example"+gp.url),env)).status,404);
+
+// Native universal Feed: genuine publisher attestation, public original post,
+// bounded feed, no workspace identifiers, owner-only retraction.
+const hiringUser="recruiter-fixture",hiring={author:"Test-only recruiter",headline:"Talent acquisition fixture",company:"Fictional fixture",title:"SDR",track:"sdr",india:"yes",mode:"remote",location:"India",brief:"Test-only announcement for an SDR fixture role.",apply_url:"https://example.com/apply",attest:true};
+assert.equal((await api("feed/publish",hiring,"")).status,401);
+assert.equal((await api("feed/publish",{...hiring,attest:false},hiringUser)).status,400);
+assert.equal((await api("feed/publish",{...hiring,apply_url:"javascript:alert(1)"},hiringUser)).status,400);
+const hf=ok(await api("feed/publish",hiring,hiringUser)),hp=hf.mine[0];
+assert.equal(hp.owner,undefined);assert.equal(hp.scope,"native");assert.ok(hf.posts.some(p=>p.id===hp.id));
+const pf=ok(await api("feed",undefined,""));assert.equal(pf.posts[0].id,hp.id);assert.equal(pf.mine.length,0);
+assert.equal(ok(await api("feed",undefined,"other")).posts[0].id,hp.id);
+response=await worker.fetch(new Request("https://meritlane.example"+hp.url),env);
+assert.equal(response.status,200);markup=await response.text();assert.ok(markup.includes("self-reported")&&markup.includes("India eligible")&&markup.includes("Remote"));assert.ok(!markup.includes(hiringUser));
+assert.equal((await api("feed/retract",{id:hp.id},"outsider")).status,403);
+ok(await api("feed/retract",{id:hp.id},hiringUser));assert.equal((await worker.fetch(new Request("https://meritlane.example"+hp.url),env)).status,404);
+assert.equal(ok(await api("feed",undefined,"")).posts.length,0);
+assert.ok(htmlSource.includes('id="globalNav"')&&htmlSource.includes('id="mobileContext"')&&htmlSource.includes('["game","Human vs AI"]')&&htmlSource.includes("Preview score + work")&&htmlSource.includes("Share on LinkedIn"));
+console.log("PASS: actual NVIDIA opponent + blinded scoring path (NVIDIA mocked), randomized game fixtures, timed/locked submission, no fabricated failure score, five /10 metrics and result, daily start cap, opt-in score/work proof, public safe HTML, owner-only revocation, source deletion revokes links, GTM proof, native self-attested universal hiring posts, original permalinks and retraction.");
+// Exercise rendered UI functions in a minimal DOM harness; this tests routing
+// and markup without assuming an unavailable managed browser preview.
+const {createContext,runInContext}=await import("node:vm");
+const elements=new Map();
+for(const id of ["nav","globalNav","workspaceSidebar","workspaceLayout","mobileContext","authLink","main","toast"]){
+ elements.set(id,{innerHTML:"",hidden:false,classList:{toggle(){},add(){},remove(){}},style:{}});
+}
+const front=createContext({console,Date,Intl,URLSearchParams,URL,JSON,Math,Array,Object,Number,String,Boolean,Set,Map,RegExp,Promise,Error,
+ document:{getElementById:id=>elements.get(id)||null,addEventListener(){},querySelectorAll(){return[]},querySelector(){return null}},location:{search:"",origin:"https://meritlane.example"},sessionStorage:{getItem(){return null},setItem(){}},window:{scrollTo(){}},setInterval(){},setTimeout(){},clearTimeout(){},catalogFixture:source.public_catalog,gameFixture:duel,caseFixture:gc,feedFixture:hf});
+const scriptSource=htmlSource.split("<script>")[1].split("</script>")[0];
+runInContext(scriptSource.slice(0,scriptSource.lastIndexOf("(async()=>{try{catalog=")),front);
+const execFront=code=>runInContext(code,front);
+execFront('catalog=catalogFixture; signedIn=true; workspace="talent"; menu=roleMenus.talent; page="practice"; render()');
+assert.ok(elements.get("globalNav").innerHTML.includes("Feed")&&elements.get("globalNav").innerHTML.includes("Partners"));
+assert.equal((elements.get("nav").innerHTML.match(/data-act="nav"/g)||[]).length,3);
+assert.ok(elements.get("main").innerHTML.includes("Human vs AI"));
+execFront('workspace="recruiting"; menu=roleMenus.recruiting; page="jobs"; feedData=feedFixture; nativeEditing=true; render()');
+assert.equal(elements.get("workspaceSidebar").hidden,true);
+assert.ok(elements.get("main").innerHTML.includes("Publish to Feed")&&elements.get("main").innerHTML.includes("See original post"));
+execFront('workspace="talent"; menu=roleMenus.talent; gameMatch=gameFixture; gameCaseData=caseFixture; page="gameResult"; render()');
+assert.ok(elements.get("main").innerHTML.includes("You win")&&elements.get("main").innerHTML.includes("Head-to-head scorecard")&&elements.get("main").innerHTML.includes("Preview score + work"));
+execFront('gameMatch={...gameFixture,result:null,status:"draft",deadline:Date.now()/1000+900};page="gameRoom";render()');
+assert.ok(elements.get("main").innerHTML.includes("Build the operating queue")&&elements.get("main").innerHTML.includes("Submit &amp; play AI opponent"));
+execFront('workspace="company";menu=roleMenus.company;page="myOffers";render()');
+assert.equal((elements.get("nav").innerHTML.match(/data-act="nav"/g)||[]).length,2);
+console.log("PASS: frontend render harness for permanent global header, condensed Talent/Partner menus, universal Feed composer, game room and scored sharing interface.");

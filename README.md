@@ -76,3 +76,36 @@ New assessments are tagged revgtm-2026.12. Stored scores remain unchanged;
 a pre-upgrade draft with frozen call preparation should be restarted to use
 the new workbench. Live external AI calls/evaluation still need configured
 NVIDIA access; integration tests mock NVIDIA.
+
+## Universal navigation, outbound duel and public evidence
+The global header stays present in Feed, Talent, Recruiters, Partners and Tools.
+Talent has Assessments, Earn and My progress; Recruiters have Hiring tests and
+Candidates, and Partners have Campaigns and Lead review. Feature tabs preserve
+existing functionality without duplicating main navigation. Coming soon is a
+subtle global footer item.
+
+Human vs AI uses three synthetic outbound scenarios. The server randomizes
+record order/IDs and the numeric packet, stores a 15-minute deadline and a
+three-starts-per-24-hours ledger. Human work locks before a separate NVIDIA
+opponent request; the opponent gets only the same visible case. Three metrics
+are code-checked, two use a separate comparative NVIDIA request with anonymized
+A/B work and verbatim evidence validation. All five metrics and the overall
+score are out of 10. A failed model response leaves the locked work pending;
+no fallback score. No external AI SDR vendor, outbound messaging, paid model,
+or live voice call is involved in this game. The rest of the live voice
+assessment engine is unchanged. NVIDIA key/free endpoint availability varies.
+
+Scored game and GTM workbench owners may preview and explicitly publish a
+score-only or score-and-artifact permalink. Public R2 records contain no owner
+ID, account identity, private recording or transcript; proof data is rendered
+server-side with escaped markup and OpenGraph title/description. Revocation,
+deleting underlying evidence and deletion of games remove the public proof.
+Sharing opens an external user-initiated composer or copies a link/post text;
+Meritlane does not post automatically to LinkedIn. Existing candidate evidence
+remains private.
+
+Universal Feed now includes signed-in, self-attested native hiring announcements
+with actual publication time, author, location and original permalink. Employer
+affiliation and opening status are self-reported, not verified; owner can
+retract. Daily freshness/cap and existing private LinkedIn saves are preserved.
+No live LinkedIn ingestion or automated recruitment outreach.
