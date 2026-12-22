@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import {readFileSync} from 'node:fs';
+import {readFileSync,writeFileSync} from 'node:fs';
 import {DatabaseSync} from 'node:sqlite';
 import worker from '../worker/index.js';
 const source=JSON.parse(readFileSync(new URL('../src/catalog.json',import.meta.url),'utf8'));
@@ -255,8 +255,18 @@ let sh=ok(await api("share/publish",{type:"game",id:g.id,consent:true,include_ar
 assert.equal(ok(await api("share",undefined,"outsider")).shares.length,0);
 let response=await worker.fetch(new Request("https://meritlane.example"+sh.url),env);assert.equal(response.status,200);let markup=await response.text();
 assert.ok(markup.includes("Human wins")&&markup.includes("9.6"));assert.ok(!markup.includes(guess.email)&&!markup.includes(duelUser)&&!markup.includes(g.id));
+async function verifyCard(path,name){
+ const res=await worker.fetch(new Request("https://meritlane.example"+path+"/card.png?download=1"),env);
+ assert.equal(res.status,200);assert.equal(res.headers.get("content-type"),"image/png");assert.match(res.headers.get("content-disposition"),/attachment/);
+ const b=Buffer.from(await res.arrayBuffer());assert.deepEqual([...b.subarray(0,8)],[137,80,78,71,13,10,26,10]);assert.equal(b.readUInt32BE(16),1200);assert.equal(b.readUInt32BE(20),627);
+ if(process.env.MERITLANE_CARD_TEST_DIR)writeFileSync(process.env.MERITLANE_CARD_TEST_DIR+"/"+name+".png",b);
+}
+assert.ok(markup.includes('property="og:image" content="https://meritlane.example'+sh.url+'/card.png"'));
+await verifyCard(sh.url,"game-card-test");
+assert.equal((await worker.fetch(new Request("https://meritlane.example/sample-achievement.png"),env)).headers.get("content-type"),"image/png");
+assert.equal((await worker.fetch(new Request("https://meritlane.example/proof/"+"0".repeat(32)+"/card.png"),env)).status,404);
 assert.equal((await api("share/revoke",{id:sh.id},"outsider")).status,404);
-ok(await api("share/revoke",{id:sh.id},duelUser));assert.equal((await worker.fetch(new Request("https://meritlane.example"+sh.url),env)).status,404);
+ok(await api("share/revoke",{id:sh.id},duelUser));assert.equal((await worker.fetch(new Request("https://meritlane.example"+sh.url),env)).status,404);assert.equal((await worker.fetch(new Request("https://meritlane.example"+sh.url+"/card.png"),env)).status,404);
 sh=ok(await api("share/publish",{type:"game",id:g.id,consent:true,include_artifact:true},duelUser)).share;
 markup=await (await worker.fetch(new Request("https://meritlane.example"+sh.url),env)).text();
 assert.ok(markup.includes("Test-only human email")&&markup.includes("&lt;script&gt;"));assert.ok(!markup.includes("<script>alert(1)</script>"));
@@ -267,8 +277,8 @@ const gtmProof=ok(await api("practice",undefined,labUser)).attempts.find(a=>a.ch
 assert.ok(gtmProof);
 const gp=ok(await api("share/publish",{type:"gtm",id:gtmProof.id,consent:true,include_artifact:true},labUser)).share;
 markup=await (await worker.fetch(new Request("https://meritlane.example"+gp.url),env)).text();
-assert.ok(markup.includes("SQL")&&markup.includes("Execution records")&&markup.includes("10.0"));
-await api("practice/delete",{id:gtmProof.id},labUser);assert.equal((await worker.fetch(new Request("https://meritlane.example"+gp.url),env)).status,404);
+assert.ok(markup.includes("SQL")&&markup.includes("Execution records")&&markup.includes("10.0"));await verifyCard(gp.url,"gtm-card-test");
+await api("practice/delete",{id:gtmProof.id},labUser);assert.equal((await worker.fetch(new Request("https://meritlane.example"+gp.url),env)).status,404);assert.equal((await worker.fetch(new Request("https://meritlane.example"+gp.url+"/card.png"),env)).status,404);
 
 // Native universal Feed: genuine publisher attestation, public original post,
 // bounded feed, no workspace identifiers, owner-only retraction.
@@ -313,3 +323,23 @@ assert.ok(elements.get("main").innerHTML.includes("Build the operating queue")&&
 execFront('workspace="company";menu=roleMenus.company;page="myOffers";render()');
 assert.equal((elements.get("nav").innerHTML.match(/data-act="nav"/g)||[]).length,2);
 console.log("PASS: frontend render harness for permanent global header, condensed Talent/Partner menus, universal Feed composer, game room and scored sharing interface.");
+
+// Shared service uses only a private environment key and atomically caps outbound
+// model requests. Do not contact NVIDIA in this test.
+env.NVIDIA_API_KEY="test-key";env.NVIDIA_DAILY_REQUEST_LIMIT="3";env.NVIDIA_USER_DAILY_REQUEST_LIMIT="2";
+assert.deepEqual(ok(await api("status",undefined,"")).limits,{daily:3,perUser:2});
+assert.equal(ok(await api("status",undefined,"")).serverConfigured,true);
+const beforeQuotaMock=mockCalls;assert.equal(ok(await api("key/check",{},"quota-a")).source,"server");assert.equal(mockCalls,beforeQuotaMock);
+const ready=async user=>{const c=ok(await api("practice/challenge?challenge=sdr-1",undefined,user));const a=ok(await api("practice/start",{challenge:c.id,sandbox:true,persona:c.personas[0].id},user)).attempt;return {id:a.id,persona:a.assigned[0]}};
+const qA=await ready("quota-a"),qB=await ready("quota-b");
+const begin=(q,user,key="")=>api("calls/start",{practice_id:q.id,persona_id:q.persona,consent:true},user,key);
+const ac=ok(await begin(qA,"quota-a","ignored-personal-key")).call;
+ok(await api("calls/turn",{id:ac.id,recognized_text:"Test shared key"}, "quota-a"));
+assert.equal((await api("calls/turn",{id:ac.id,recognized_text:"Should not send"}, "quota-a")).status,429);
+const bc=ok(await begin(qB,"quota-b")).call;
+assert.equal((await api("calls/turn",{id:bc.id,recognized_text:"Global cap reached"}, "quota-b")).status,429);
+assert.equal(mockCalls,beforeQuotaMock+3);
+assert.equal((await api("calls/start",{practice_id:qA.id,persona_id:qA.persona,consent:true},"")).status,401);
+execFront('status={serverConfigured:true,configured:true,limits:{perUser:2,daily:3}};page="settings";render()');
+assert.ok(elements.get("main").innerHTML.includes("No personal key is needed")&&!elements.get("main").innerHTML.includes('id="key"'));
+console.log("PASS: server-derived 1200x627 PNG, public OG image, image download, revocation, shared server key precedence, authenticated per-user and global model quotas, hidden personal key form.");

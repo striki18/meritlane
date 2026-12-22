@@ -8,14 +8,32 @@ const uid=()=>crypto.randomUUID().replace(/-/g,"");
 const norm=s=>String(s).toLowerCase().trim().replace(/\s+/g," ");
 const model=env=>env.NVIDIA_LLM_MODEL||DEFAULT_MODEL;
 function keyFor(request,env){return String(env.NVIDIA_API_KEY||request.headers.get("x-meritlane-key")||"").trim().slice(0,512)}
-function requireKey(key){if(!key)throw new APIError("Live scoring requires a connected NVIDIA service. Open Advanced settings, or explore the sample report without a key.",400)}
+function requireKey(key){if(!key)throw new APIError("The shared AI service is not connected yet. You can explore the sample scored report without a key; optional personal setup is in Advanced settings.",400)}
+const quotaLimit=(raw,fallback,max)=>{const n=Number(raw);return Number.isInteger(n)&&n>0?Math.min(n,max):fallback};
+function serviceLimits(env){return {daily:quotaLimit(env.NVIDIA_DAILY_REQUEST_LIMIT,150,1500),perUser:quotaLimit(env.NVIDIA_USER_DAILY_REQUEST_LIMIT,40,150)}}
+async function reserveModelCall(env){
+ if(!env.MERITLANE_MODEL_USER||!env.BUCKET)throw new APIError("Shared AI service is unavailable. Sign in and retry.",503);
+ const date=new Date().toISOString().slice(0,10),path="ai-usage/"+date+".json",limits=serviceLimits(env);
+ const user=Array.from(new Uint8Array(await crypto.subtle.digest("SHA-256",new TextEncoder().encode(env.MERITLANE_MODEL_USER))),x=>x.toString(16).padStart(2,"0")).join("");
+ for(let i=0;i<6;i++){
+  const obj=await env.BUCKET.get(path),state=obj?await obj.json():{total:0,users:{}},prior=state.users[user]||0;
+  if(prior>=limits.perUser)throw new APIError("Your shared AI request limit has been reached for today. Resume tomorrow (UTC). Your work is saved; no score was fabricated.",429);
+  if(state.total>=limits.daily)throw new APIError("Meritlane's shared AI request limit has been reached for today. Resume tomorrow (UTC). Your work is saved; no score was fabricated.",429);
+  state.total++;state.users[user]=prior+1;
+  const put=await env.BUCKET.put(path,JSON.stringify(state),{onlyIf:obj?{etagMatches:obj.etag}:{etagDoesNotMatch:"*"},httpMetadata:{contentType:"application/json"}});
+  if(put)return;
+ }
+ throw new APIError("The AI service is busy. Retry shortly.",503);
+}
+function serviceStatus(request,env){return {configured:!!keyFor(request,env),serverConfigured:!!env.NVIDIA_API_KEY,model:model(env),speechMode:"browser",asr:"Browser speech recognition",tts:"Browser speech synthesis",limits:env.NVIDIA_API_KEY?serviceLimits(env):null}}
 async function llm(key,env,messages,max_tokens=350,temperature=.5){
  requireKey(key);
+ if(env.NVIDIA_API_KEY)await reserveModelCall(env);
  let res;
  try {
   res=await fetch("https://integrate.api.nvidia.com/v1/chat/completions",{method:"POST",headers:{"Authorization":"Bearer "+key,"Content-Type":"application/json","Accept":"application/json"},body:JSON.stringify({model:model(env),messages,max_tokens,temperature,stream:false,chat_template_kwargs:{enable_thinking:false}}),signal:AbortSignal.timeout(85000)});
  }catch{throw new APIError("NVIDIA could not be reached. Please retry.",502)}
- if(!res.ok)throw new APIError("NVIDIA returned HTTP "+res.status+". Check key, model availability, and rate limits.",res.status===401||res.status===403?400:502);
+ if(!res.ok)throw new APIError("NVIDIA returned HTTP "+res.status+". Check key, model availability, and rate limits.",res.status===429?429:res.status===401||res.status===403?400:502);
  let data;try{data=await res.json()}catch{throw new APIError("Invalid NVIDIA response.",502)}
  const content=data?.choices?.[0]?.message?.content;
  if(typeof content!=="string"||!content.trim())throw new APIError("NVIDIA returned no usable response.",502);
@@ -545,15 +563,15 @@ async function shareAction(env,path,record,state,data){
  return {shares:sharedList(privateState),share:{...entry,url:"/proof/"+id}};
 }
 const proofCSS="*{box-sizing:border-box}body{margin:0;background:#f2f5f9;color:#172333;font:16px/1.5 system-ui,sans-serif}header{background:#1264d4;color:white;padding:16px 24px;font-weight:750}main{max-width:760px;margin:24px auto;padding:0 16px}section{background:white;border:1px solid #dae2ed;border-radius:14px;padding:22px;margin-bottom:14px}h1{font-size:clamp(25px,5vw,40px);line-height:1.15;margin:8px 0}h2{font-size:20px;margin:12px 0}p{margin:6px 0;color:#465a70}.score{font-size:48px;font-weight:750;color:#1264d4}.muted{font-size:14px;color:#65758a}.metrics{display:grid;grid-template-columns:1fr auto;gap:9px 15px;border-bottom:1px solid #e6ecf3;padding:8px 0}.metrics b{font-variant-numeric:tabular-nums;color:#1264d4}pre{white-space:pre-wrap;overflow-wrap:anywhere;background:#f4f7fb;padding:12px;border-radius:7px;font-size:14px}a{color:#1264d4;text-decoration:none}.cta{display:inline-block;background:#1264d4;color:white;padding:10px 15px;border-radius:8px;font-weight:650;margin-top:12px}table{width:100%;border-collapse:collapse}td,th{text-align:left;padding:8px;border-bottom:1px solid #e3e9ef;font-size:14px;overflow-wrap:anywhere}@media(max-width:480px){section{padding:16px}.score{font-size:40px}}";
-function publicHTML(title,desc,url,body){
+function publicHTML(title,desc,url,body,image=null){
  const h=htmlEscape;
- return new Response('<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>'+h(title)+' · Meritlane</title><meta name="description" content="'+h(desc)+'"><meta property="og:type" content="website"><meta property="og:title" content="'+h(title)+' · Meritlane"><meta property="og:description" content="'+h(desc)+'"><meta property="og:url" content="'+h(url)+'"><style>'+proofCSS+'</style></head><body><header><a href="/" style="color:white">Meritlane</a></header><main>'+body+'</main></body></html>',{headers:{"Content-Type":"text/html; charset=utf-8","Cache-Control":"no-store","X-Content-Type-Options":"nosniff","Referrer-Policy":"no-referrer","Content-Security-Policy":"default-src 'none'; style-src 'unsafe-inline'; base-uri 'none'; frame-ancestors 'none'"}});
+ return new Response('<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>'+h(title)+' · Meritlane</title><meta name="description" content="'+h(desc)+'"><meta property="og:type" content="website"><meta property="og:title" content="'+h(title)+' · Meritlane"><meta property="og:description" content="'+h(desc)+'"><meta property="og:url" content="'+h(url)+'">'+(image?'<meta property="og:image" content="'+h(image)+'"><meta property="og:image:width" content="1200"><meta property="og:image:height" content="627"><meta property="og:image:alt" content="Meritlane achievement card"><meta name="twitter:card" content="summary_large_image"><meta name="twitter:image" content="'+h(image)+'">':'')+'<style>'+proofCSS+'</style></head><body><header><a href="/" style="color:white">Meritlane</a></header><main>'+body+'</main></body></html>',{headers:{"Content-Type":"text/html; charset=utf-8","Cache-Control":"no-store","X-Content-Type-Options":"nosniff","Referrer-Policy":"no-referrer","Content-Security-Policy":"default-src 'none'; img-src 'self'; style-src 'unsafe-inline'; base-uri 'none'; frame-ancestors 'none'"}});
 }
 function proofHTML(p,url){
  const h=htmlEscape,rank=p.type==="game"?(p.winner==="human"?"Human wins":p.winner==="ai"?"AI wins":"Draw"):(p.passed?"Pass floor met":"Pass floor not met");
  const title=p.type==="game"?"Human vs AI · "+p.title:p.title;
  const artifact=p.artifact?'<section><h2>Published work artifact</h2>'+Object.entries(p.artifact).map(([k,v])=>Array.isArray(v)?'<h3>'+h(k==="queue"?"Execution records":k)+"</h3><pre>"+h(JSON.stringify(v,null,2))+"</pre>":'<h3>'+h(k==="sql"?"SQL":k==="email"?"Outbound email":k)+"</h3><pre>"+h(v)+"</pre>").join("")+'<p class="muted">The participant explicitly opted to publish this fictional work product.</p></section>':"";
- return publicHTML(title,rank+" · "+p.score.toFixed(1)+"/10"+(p.type==="game"?" vs AI "+p.opponent.toFixed(1)+"/10":""),url,'<section><p class="muted">Anonymous Meritlane participant · '+h(new Date(p.date).toISOString().slice(0,10))+'</p><h1>'+h(title)+'</h1><div class="score">'+h(p.score.toFixed(1))+'<span class="muted"> / 10</span></div><h2>'+h(rank)+(p.type==="game"?" · AI "+h(p.opponent.toFixed(1))+"/10":"")+'</h2><p>'+h(p.description)+'</p>'+(p.model?'<p class="muted">Opponent model: '+h(p.model)+'</p>':'')+'</section><section><h2>Score breakdown</h2>'+p.metrics.map(m=>'<div class="metrics"><span>'+h(m.label)+(m.opponent!==undefined?' <span class="muted">· AI '+h(m.opponent.toFixed(1))+'/10</span>':'')+' </span><b>'+h(m.score.toFixed(1))+'/10</b></div>').join("")+'</section>'+artifact+'<section><h2>Try the challenge yourself</h2><p>Build evidence through practical revenue and GTM simulations.</p><a class="cta" href="/?workspace=talent">Practice on Meritlane</a></section>');
+ return publicHTML(title,rank+" · "+p.score.toFixed(1)+"/10"+(p.type==="game"?" vs AI "+p.opponent.toFixed(1)+"/10":""),url,'<section><img src="'+h(url+"/card.png")+'" alt="Meritlane achievement card — '+h(title)+'" width="1200" height="627" style="display:block;width:100%;height:auto;border-radius:10px"><a class="cta" href="'+h(url+"/card.png?download=1")+'" download>Download achievement card (PNG)</a><p class="muted">Anonymous Meritlane participant · '+h(new Date(p.date).toISOString().slice(0,10))+'</p><h1>'+h(title)+'</h1><div class="score">'+h(p.score.toFixed(1))+'<span class="muted"> / 10</span></div><h2>'+h(rank)+(p.type==="game"?" · AI "+h(p.opponent.toFixed(1))+"/10":"")+'</h2><p>'+h(p.description)+'</p>'+(p.model?'<p class="muted">Opponent model: '+h(p.model)+'</p>':'')+'</section><section><h2>Score breakdown</h2>'+p.metrics.map(m=>'<div class="metrics"><span>'+h(m.label)+(m.opponent!==undefined?' <span class="muted">· AI '+h(m.opponent.toFixed(1))+'/10</span>':'')+' </span><b>'+h(m.score.toFixed(1))+'/10</b></div>').join("")+'</section>'+artifact+'<section><h2>Try the challenge yourself</h2><p>Build evidence through practical revenue and GTM simulations.</p><a class="cta" href="/?workspace=talent">Practice on Meritlane</a></section>',url+"/card.png");
 }
 
 /* Universal native hiring announcements. Signed-in publishers attest authority;
@@ -598,20 +616,31 @@ async function handler(request,env){
  if(request.method==="GET"&&(path==="/"||path==="/Meritlane.html")){
   return new Response(APP_HTML,{headers:{"Content-Type":"text/html; charset=utf-8","Cache-Control":"no-store","X-Content-Type-Options":"nosniff","Referrer-Policy":"no-referrer"}});
  }
- if(request.method==="GET"&&/^\/proof\/[a-f0-9]{32}$/.test(path)){const ob=await env.BUCKET?.get(proofPath(path.split("/").at(-1)));if(!ob)return new Response("Proof not found or revoked.",{status:404,headers:{"Cache-Control":"no-store"}});return proofHTML(await ob.json(),url.href)}
+ if(request.method==="GET"&&path==="/sample-achievement.png"){
+  const sample={sample:true,type:"game",title:"Example outbound sprint",score:8.7,opponent:8.1,winner:"human",date:Date.now(),metrics:[{label:"Account targeting",score:9.5},{label:"Reply qualification",score:8},{label:"Funnel economics",score:9},{label:"Outbound relevance",score:9},{label:"Objection & handoff",score:8}]};
+  return new Response(await achievementPNG(sample),{headers:{"Content-Type":"image/png","Cache-Control":"public, max-age=86400","X-Content-Type-Options":"nosniff"}});
+ }
+ if(request.method==="GET"&&/^\/proof\/[a-f0-9]{32}(?:\/card\.png)?$/.test(path)){
+  const id=path.split("/")[2],ob=await env.BUCKET?.get(proofPath(id));
+  if(!ob)return new Response("Proof not found or revoked.",{status:404,headers:{"Cache-Control":"no-store"}});
+  const proof=await ob.json();
+  if(path.endsWith("/card.png"))return new Response(await achievementPNG(proof),{headers:{"Content-Type":"image/png","Cache-Control":"no-store","X-Content-Type-Options":"nosniff","Content-Disposition":(url.searchParams.get("download")==="1"?"attachment":"inline")+'; filename="meritlane-achievement-'+id.slice(0,12)+'.png"'}});
+  return proofHTML(proof,url.origin+"/proof/"+id)
+ }
  if(request.method==="GET"&&/^\/hiring\/[a-f0-9]{32}$/.test(path)){const rec=await readHiring(env),p=rec.state.posts[path.split("/").at(-1)];if(!p||!recentPost(p))return new Response("Hiring post unavailable or expired.",{status:404});return hiringHTML(publicHiring(p),url.href)}
  if(path==="/favicon.ico")return new Response(null,{status:204});
  if(!path.startsWith("/api/"))throw new APIError("Not found.",404);
  if(request.method==="GET"&&path==="/api/practice/catalog")return json(PUBLIC_CATALOG);
- if(request.method==="GET"&&path==="/api/status")return json({configured:!!keyFor(request,env),serverConfigured:!!env.NVIDIA_API_KEY,model:model(env),speechMode:"browser",asr:"Browser speech recognition",tts:"Browser speech synthesis"});
+ if(request.method==="GET"&&path==="/api/status")return json(serviceStatus(request,env));
  const user=request.headers.get("oai-authenticated-user-id");
  if(request.method==="GET"&&path==="/api/feed")return json(socialFeed(user?(await readState(env,user)).state:null,await readHiring(env),user));
  if(request.method==="GET"&&path==="/api/game/catalog")return json({cases:GAME_CASES.map(g=>({id:g.id,title:g.title,brief:g.brief,duration_minutes:GAME_DURATION/60}))});
  if(request.method==="GET"&&path==="/api/market"){const {state}=await readMarket(env);return json(marketplaceView(state,user))}
  if(!user)throw new APIError("Sign in to your private Meritlane workplace to use assessments.",401);
+ env=Object.assign(Object.create(env),{MERITLANE_MODEL_USER:user});
  const key=keyFor(request,env);
  if(request.method==="GET"){
-  if(path==="/api/status")return json({configured:!!key,serverConfigured:!!env.NVIDIA_API_KEY,model:model(env),speechMode:"browser",asr:"Browser speech recognition",tts:"Browser speech synthesis"});
+  if(path==="/api/status")return json(serviceStatus(request,env));
   if(path==="/api/practice/catalog")return json(PUBLIC_CATALOG);
   const {state}=await readState(env,user);
   if(path==="/api/game")return json({games:gameList(state)});
@@ -632,7 +661,7 @@ async function handler(request,env){
  let data;try{data=JSON.parse(text)}catch{throw new APIError("Invalid request.")}if(!data||typeof data!=="object"||Array.isArray(data))throw new APIError("Invalid request.");
  if(path==="/api/feed/publish"||path==="/api/feed/retract")return json(await hiringAction(env,path,user,data));
  if(path.startsWith("/api/market/"))return json(await marketAction(env,path,data,user));
- if(path==="/api/key/check"){await llm(key,env,[{role:"user",content:"Reply only with READY."}],32,0.1);return json({configured:true,model:model(env)})}
+ if(path==="/api/key/check"){if(env.NVIDIA_API_KEY)return json({configured:true,source:"server",model:model(env)});await llm(key,env,[{role:"user",content:"Reply only with READY."}],32,0.1);return json({configured:true,model:model(env)})}
  const record=await readState(env,user),state=record.state;
  if(path.startsWith("/api/game/"))return json(await runGameAction(env,path,state,record,data,key));
  if(path.startsWith("/api/share/"))return json(await shareAction(env,path,record,state,data));

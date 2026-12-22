@@ -109,3 +109,9 @@ with actual publication time, author, location and original permalink. Employer
 affiliation and opening status are self-reported, not verified; owner can
 retract. Daily freshness/cap and existing private LinkedIn saves are preserved.
 No live LinkedIn ingestion or automated recruitment outreach.
+
+### Shared NVIDIA service and achievement cards
+
+Set the hosted **secret** `NVIDIA_API_KEY` through Sites runtime configuration (never place an API key in the repository or frontend). Redeploy after configuring it. The default is NVIDIA Nemotron 3.5 Lightning, using NVIDIA's developer endpoint; no paid fallback is implemented. Key availability and the provider's terms/limits must be checked before production use. Optional positive integer runtime settings: `NVIDIA_DAILY_REQUEST_LIMIT` (150 requests by default) and `NVIDIA_USER_DAILY_REQUEST_LIMIT` (40 by default); limits reset at UTC midnight. Atomic R2 reservations occur before model requests, including unsuccessful upstream calls. Anonymous visitors cannot invoke paid/resource-consuming model routes.
+
+Scored Human vs AI matches and GTM work samples can be published with explicit consent. Their public links render the same stored scores into a 1200×627 PNG at `/proof/<id>/card.png`, with Open Graph image metadata and an image-download action. The PNG contains no private artifact, transcript, account identity, or API key. Revocation or source deletion also removes access to the PNG; independently saved copies cannot be recalled. These are work-sample scores, not certifications. Glyphs use rasterized Lato by Łukasz Dziedzic (SIL OFL 1.1); `scripts/generate-card-font.py` is optional for rebuilding the checked-in font atlas.
