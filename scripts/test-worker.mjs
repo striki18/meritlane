@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import {readFileSync,writeFileSync} from 'node:fs';
 import {DatabaseSync} from 'node:sqlite';
-import worker from '../worker/index.js';
+import worker,{weeklySQLSpec} from '../worker/index.js';
 const source=JSON.parse(readFileSync(new URL('../src/catalog.json',import.meta.url),'utf8'));
 const db=new DatabaseSync(':memory:');
 const DB={prepare(sql){return {async raw(){const p=db.prepare(sql);p.setReturnArrays(true);return [p.columns().map(x=>x.name),...p.all()]}}}};
@@ -343,3 +343,116 @@ assert.equal((await api("calls/start",{practice_id:qA.id,persona_id:qA.persona,c
 execFront('status={serverConfigured:true,configured:true,limits:{perUser:2,daily:3}};page="settings";render()');
 assert.ok(elements.get("main").innerHTML.includes("No personal key is needed")&&!elements.get("main").innerHTML.includes('id="key"'));
 console.log("PASS: server-derived 1200x627 PNG, public OG image, image download, revocation, shared server key precedence, authenticated per-user and global model quotas, hidden personal key form.");
+
+// Daily competition: real role-specific tasks, UTC rotation, one ranked attempt,
+// shared pinned AI baseline, objective and evidence-linked scores, replay and privacy.
+const realNow=Date.now;const day0=Date.UTC(2026,11,22,12);
+Date.now=()=>day0;
+env.NVIDIA_DAILY_REQUEST_LIMIT="150";env.NVIDIA_USER_DAILY_REQUEST_LIMIT="40";
+env.NVIDIA_API_KEY="test-key";
+let publicDaily=ok(await api("game/daily",undefined,""));
+assert.equal(publicDaily.rounds.length,4);assert.deepEqual(publicDaily.rounds.map(r=>r.role),["sdr","ae","gtm","build"]);assert.ok(publicDaily.rounds.every(r=>!r.mine&&!r.used&&r.board.count===0));
+const dRound=(view,role)=>view.rounds.find(r=>r.role===role);
+const today=dRound(publicDaily,"sdr"),buildRound=dRound(publicDaily,"build");
+assert.equal(today.period,"2026-12-22");assert.equal(today.reset,Date.UTC(2026,11,23));assert.equal(buildRound.period,"2026-12-21");assert.equal(buildRound.duration,172800);
+const seen={sdr:new Set(),ae:new Set(),gtm:new Set()};
+for(let i=0;i<14;i++){Date.now=()=>day0+i*86400000;const v=ok(await api("game/daily",undefined,""));for(const k of Object.keys(seen))seen[k].add(dRound(v,k).title);if(i===1){assert.notEqual(dRound(v,"sdr").title,today.title);assert.equal(dRound(v,"build").period,buildRound.period)}}
+assert.ok(Object.values(seen).every(s=>s.size===14));
+Date.now=()=>day0;
+const startDaily=(role,user,ranked=true)=>api("game/daily/start",{role,period:dRound(publicDaily,role).period,ranked},user);
+assert.equal((await startDaily("sdr","",true)).status,401);
+assert.equal((await api("game/daily/start",{role:"sdr",period:"2026-12-21",ranked:true},"day-a")).status,409);
+assert.equal((await startDaily("sdr","day-a",false)).status,409);
+const da=ok(await startDaily("sdr","day-a")),dbb=ok(await startDaily("sdr","day-b"));
+assert.deepEqual(da.case,dbb.case);assert.equal(da.case.records.length,8);assert.ok(da.case.records.every(x=>x.expected===undefined));assert.ok(da.case.math.every(x=>x.expected===undefined));
+assert.equal(ok(await startDaily("sdr","day-a")).game.id,da.game.id);
+assert.equal((await startDaily("sdr","day-a",false)).status,409);
+assert.equal((await api("game/match?id="+da.game.id,undefined,"day-b")).status,404);
+let genCount=0,evalCount=0,bad=false;
+const dailyInputs={};
+const makeDailyAnswers=c=>{
+ if(c.build){const ch=source.catalog["gtm-"+c.build.level];return {sql:weeklySQLSpec(c.daily.period).expected,workflow:"Use visible fixture IDs to validate routing with explicit owners and retries.",safety:"Suppress opt-outs; idempotency key and rollback on errors.",...Object.fromEntries(c.build.fields.filter(f=>!["workflow","safety"].includes(f.key)).map(f=>[f.key,"Test work: documented owner, verification and recovery."])),...Object.fromEntries(ch.lab.correct_order.map((x,i)=>["lab_rule_"+(i+1),x]))}}
+ return {...Object.fromEntries(c.records.map(x=>["q_"+x.id,c.actions[0][0]])),...Object.fromEntries(c.replies.map(x=>["r_"+x.id,c.reply_actions[0][0]])),...Object.fromEntries(c.math.map((_,i)=>["m_"+i,"1"])),email:"Test evidence: relevant task with a clear next action.",response:"Test evidence: acknowledge risk and verify.",handoff:"Test evidence: owner, date and known unknowns."};
+};
+globalThis.fetch=async(url,opts)=>{
+ assert.equal(url,"https://integrate.api.nvidia.com/v1/chat/completions");assert.equal(opts.headers.Authorization,"Bearer test-key");
+ const b=JSON.parse(opts.body),sys=b.messages[0].content,input=JSON.parse(b.messages.at(-1).content);
+ if(sys.startsWith("You are completing a fictional ")){genCount++;assert.ok(!JSON.stringify(input).includes('"expected"'));dailyInputs[input.id]=input;return Response.json({choices:[{message:{content:JSON.stringify(makeDailyAnswers(input))}}]})}
+ if(sys.startsWith("Independently grade one anonymized")){evalCount++;const rubric=JSON.parse(sys.split("Rubric: ")[1]);assert.equal(input.brief.records?.some(x=>x.expected!==undefined)??false,false);const metrics=rubric.map(r=>({id:r.id,score:7,evidence:input.work[r.keys[0]],feedback:"Mocked evaluation; no production scoring occurred."}));return Response.json({choices:[{message:{content:bad?"{}":JSON.stringify({metrics})}}]})}
+ throw Error("Unexpected AI call");
+};
+const ha=makeDailyAnswers(da.case),hb=makeDailyAnswers(dbb.case);
+assert.equal((await api("game/finish",{id:da.game.id,answers:ha},"day-a")).status,200);
+let aScored=ok(await api("game/match?id="+da.game.id,undefined,"day-a")).game;
+assert.equal(genCount,1);assert.equal(evalCount,2);assert.equal(aScored.result.shared_benchmark,true);
+let bScored=ok(await api("game/finish",{id:dbb.game.id,answers:hb},"day-b")).game;
+assert.equal(genCount,1);assert.equal(evalCount,3);assert.deepEqual(aScored.result.ai,bScored.result.ai);assert.deepEqual(aScored.ai,bScored.ai);
+assert.equal(aScored.result.human.metrics.length,5);assert.equal(aScored.result.human.score,bScored.result.human.score);
+assert.equal(dRound(ok(await api("game/daily",undefined,"")),"sdr").board.count,0);
+let b1=ok(await api("game/daily/board",{id:da.game.id,enabled:true},"day-a")).board;
+assert.equal(b1.count,1);assert.match(b1.rows[0].alias,/^Player [A-F0-9]{8}$/);assert.equal(b1.rows[0].score,aScored.result.human.score);assert.equal(b1.rows[0].rank,1);
+let b2=ok(await api("game/daily/board",{id:dbb.game.id,enabled:true},"day-b")).board;
+assert.equal(b2.count,2);assert.equal(b2.rows[1].rank,1);assert.ok(!JSON.stringify(b2).includes("day-a")&&!JSON.stringify(b2).includes(da.game.id));
+assert.equal((await api("game/daily/board",{id:da.game.id,enabled:false},"day-b")).status,404);
+assert.equal(ok(await api("game/daily/board",{id:da.game.id,enabled:false},"day-a")).board.count,1);
+let prev=ok(await api("share/preview",{type:"game",id:da.game.id,include_artifact:false},"day-a")).preview;assert.equal(prev.round,today.period);assert.equal(prev.ranked,true);assert.equal(prev.role,"SDR");
+assert.equal((await api("share/publish",{type:"game",id:da.game.id,include_artifact:true,consent:true},"day-a")).status,400);
+let ds=ok(await api("share/publish",{type:"game",id:da.game.id,include_artifact:false,consent:true},"day-a")).share;
+assert.equal((await worker.fetch(new Request("https://meritlane.example"+ds.url+"/card.png"),env)).status,200);
+const replay=ok(await startDaily("sdr","day-a",false));assert.equal(replay.game.ranked,false);
+const rr=ok(await api("game/finish",{id:replay.game.id,answers:ha},"day-a")).game;assert.equal(genCount,1);assert.equal((await api("game/daily/board",{id:rr.id,enabled:true},"day-a")).status,400);
+assert.equal(ok(await api("game/daily",undefined,"day-a")).stats.played,1);
+ok(await api("game/delete",{id:dbb.game.id},"day-b"));assert.equal(dRound(ok(await api("game/daily",undefined,"")),"sdr").board.count,0);
+assert.equal((await startDaily("sdr","day-b")).status,409);
+assert.equal(dRound(ok(await api("game/daily",undefined,"day-b")),"sdr").used,true);
+// AE and GTM daily are genuinely different, with their own task policies/metrics.
+const aa=ok(await startDaily("ae","day-a")),gg=ok(await startDaily("gtm","day-a"));
+assert.ok(aa.case.math[0].label.includes("ROI"));assert.equal(aa.case.actions[1][0],"won");assert.ok(gg.case.math[0].label.includes("Validation"));assert.equal(gg.case.actions[0][0],"suppress");
+assert.notEqual(aa.case.written[0][1],gg.case.written[0][1]);
+const ar=ok(await api("game/finish",{id:aa.game.id,answers:makeDailyAnswers(aa.case)},"day-a")).game;assert.equal(ar.result.human.metrics[0].label,"Deal stage accuracy");
+const gr=ok(await api("game/finish",{id:gg.game.id,answers:makeDailyAnswers(gg.case)},"day-a")).game;assert.equal(gr.result.human.metrics[0].label,"Routing accuracy");
+// Invalid evaluator -> locked pending without score, resume uses existing benchmark.
+const other=ok(await startDaily("gtm","day-b"));bad=true;
+assert.equal((await api("game/finish",{id:other.game.id,answers:makeDailyAnswers(other.case)},"day-b")).status,502);
+let pendingDaily=ok(await api("game/match?id="+other.game.id,undefined,"day-b")).game;assert.equal(pendingDaily.status,"pending");assert.equal(pendingDaily.result,null);
+bad=false;assert.equal(ok(await api("game/finish",{id:other.game.id,answers:{}},"day-b")).game.status,"scored");
+// Weekly build executes real SQLite and actual workflow fixtures, not a renamed SDR.
+const weekly=ok(await startDaily("build","day-a")),wans=makeDailyAnswers(weekly.case);
+assert.equal(weekly.game.deadline-weekly.game.created,172800);assert.equal(weekly.case.build.lab.hidden,undefined);assert.ok(!JSON.stringify(weekly.case).includes(weeklySQLSpec(weekly.case.daily.period).expected));assert.notEqual(wans.sql,source.sql_tasks[weekly.case.build.level-1][2]);assert.equal(weekly.case.build.lab.correct_order,undefined);
+const visibleResult=ok(await api("game/build/sql",{id:weekly.game.id,sql:wans.sql},"day-a"));assert.ok(Array.isArray(visibleResult.rows));
+assert.equal(ok(await api("game/build/sql",{id:weekly.game.id,sql:"SELECT id FROM accounts ORDER BY id"},"day-a")).rows[0][0],weekly.case.build.fixture[0][0][0]);
+assert.equal((await api("game/build/sql",{id:weekly.game.id,sql:"DROP TABLE leads"},"day-a")).status,400);
+assert.equal((await api("game/build/sql",{id:weekly.game.id,sql:wans.sql},"day-b")).status,404);
+assert.ok(ok(await api("game/build/workflow",{id:weekly.game.id,answers:wans},"day-a")).output.complete);
+const wr=ok(await api("game/finish",{id:weekly.game.id,answers:wans},"day-a")).game;assert.equal(wr.result.human.metrics[0].score,10);assert.equal(wr.result.human.metrics[1].score,10);assert.equal(wr.result.human.metrics[2].score,10);
+assert.equal(wr.result.human.metrics[0].label,"Executable SQL");assert.equal(wr.result.human.metrics[3].label,"Workflow architecture");
+assert.equal(dRound(ok(await api("game/daily",undefined,"day-a")),"build").mine.score,wr.result.human.score);
+Date.now=()=>day0+86400000;const next=ok(await api("game/daily",undefined,"day-a"));assert.equal(dRound(next,"sdr").used,false);assert.equal(dRound(next,"build").used,true);
+Date.now=()=>day0+2*86400000;
+assert.ok(ok(await api("share/preview",{type:"game",id:da.game.id,include_artifact:true},"day-a")).preview.artifact);
+ok(await api("game/delete",{id:da.game.id},"day-a"));assert.equal((await worker.fetch(new Request("https://meritlane.example"+ds.url+"/card.png"),env)).status,404);
+// Concurrent model reservations: exactly one benchmark for a fresh period.
+Date.now=()=>day0+3*86400000;
+const concurrentView=ok(await api("game/daily",undefined,"")),conRound=dRound(concurrentView,"ae");
+const cx=ok(await api("game/daily/start",{role:"ae",period:conRound.period,ranked:true},"concurrent-a")),cy=ok(await api("game/daily/start",{role:"ae",period:conRound.period,ranked:true},"concurrent-b"));
+const gcBefore=genCount;
+const concurrent=await Promise.all([api("game/finish",{id:cx.game.id,answers:makeDailyAnswers(cx.case)},"concurrent-a"),api("game/finish",{id:cy.game.id,answers:makeDailyAnswers(cy.case)},"concurrent-b")]);
+assert.ok(concurrent.every(r=>[200,409].includes(r.status)));assert.equal(genCount,gcBefore+1);
+for(const [i,res] of concurrent.entries())if(res.status===409){const match=[cx,cy][i];ok(await api("game/finish",{id:match.game.id,answers:{}},"concurrent-"+(i===0?"a":"b")))}
+const xdone=ok(await api("game/match?id="+cx.game.id,undefined,"concurrent-a")).game,ydone=ok(await api("game/match?id="+cy.game.id,undefined,"concurrent-b")).game;assert.deepEqual(xdone.result.ai,ydone.result.ai);
+const tRound=dRound(concurrentView,"sdr"),timed=ok(await api("game/daily/start",{role:"sdr",period:tRound.period,ranked:true},"timed-daily")),lockedAnswers=makeDailyAnswers(timed.case);
+ok(await api("game/save",{id:timed.game.id,answers:lockedAnswers},"timed-daily"));
+Date.now=()=>day0+3*86400000+16*60000;
+assert.equal((await api("game/save",{id:timed.game.id,answers:{...lockedAnswers,email:"changed"}},"timed-daily")).status,400);
+const timedResult=ok(await api("game/finish",{id:timed.game.id,answers:{...lockedAnswers,email:"changed"}},"timed-daily")).game;assert.deepEqual(timedResult.human,lockedAnswers);
+// New weekly specs: every task executes against both SQLite variants. Test all
+// ten weeks, no invalid/mutating references and no retained old practice answer.
+for(let i=0;i<10;i++){Date.now=()=>day0+i*7*86400000;const view=ok(await api("game/daily",undefined,"")),r=dRound(view,"build"),sp=weeklySQLSpec(r.period);assert.ok(sp.level>=1&&sp.level<=10);const u="weekly-fixture-"+i,run=ok(await api("game/daily/start",{role:"build",period:r.period,ranked:true},u));assert.equal(run.case.build.sql_prompt,sp.prompt);assert.ok(Array.isArray(ok(await api("game/build/sql",{id:run.game.id,sql:sp.expected},u)).rows));const solved=ok(await api("game/finish",{id:run.game.id,answers:makeDailyAnswers(run.case)},u)).game;assert.equal(solved.result.human.metrics[0].score,10);assert.equal(solved.result.human.metrics[1].score,10)}
+Date.now=realNow;
+// UI harness covers all daily cards, both types of room, and privacy controls.
+front.dailyFixture=publicDaily;front.dailyGameFixture=aa.game;front.dailyCaseFixture=aa.case;front.weeklyFixture=weekly.game;front.weeklyCaseFixture=weekly.case;front.dailyResultFixture=ar;
+execFront('dailyData=dailyFixture;workspace="talent";menu=roleMenus.talent;page="game";render()');assert.ok(elements.get("main").innerHTML.includes("Today’s ranked challenges")&&elements.get("main").innerHTML.includes("Weekly GTM Engineering build"));
+execFront('gameMatch=dailyGameFixture;gameCaseData=dailyCaseFixture;page="gameRoom";render()');assert.ok(elements.get("main").innerHTML.includes("Triage opportunity stages")&&elements.get("main").innerHTML.includes("Mutual action plan"));
+execFront('gameMatch=weeklyFixture;gameCaseData=weeklyCaseFixture;page="gameRoom";render()');assert.ok(elements.get("main").innerHTML.includes("SQL workbench")&&elements.get("main").innerHTML.includes("Run workflow"));
+execFront('gameMatch=dailyResultFixture;gameCaseData=dailyCaseFixture;page="gameResult";render()');assert.ok(elements.get("main").innerHTML.includes("Join anonymously")&&elements.get("main").innerHTML.includes("Head-to-head scorecard"));
+console.log("PASS: 14 rotating sectors, UTC daily/weekly rounds, stable cases and shared real-model benchmark (mocked NVIDIA), independent scoring, role-specific AE/GTM labs, SQL and rule execution, one ranked attempt/tombstone, unranked replay, anonymous opt-in ranking and revoke, artifact embargo, daily card and UI routing.");

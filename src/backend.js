@@ -68,7 +68,7 @@ function checkEvaluation(raw,rubric,sources){
 }
 const TABLES=[["accounts",["id","region","icp","domain"]],["leads",["id","account_id","email","score","consent","status","created_day"]],["touches",["lead_id","day","channel","result"]],["opportunities",["account_id","stage","amount","probability"]]];
 const literal=v=>typeof v==="number"?String(v):"'"+String(v).replace(/'/g,"''")+"'";
-function sqlStatement(level,variant,query){
+function sqlStatement(level,variant,query,fixtureOverride=null){
  if(!Number.isInteger(level)||level<1||level>10||![0,1].includes(variant))throw new APIError("Invalid fixture.");
  if(typeof query!=="string"||!query.trim()||query.length>12000)throw new APIError("Provide a SQL SELECT query up to 12,000 characters.");
  query=query.trim().replace(/;\s*$/,"");
@@ -77,13 +77,13 @@ function sqlStatement(level,variant,query){
  // reaches its own SQLite metadata. Fixture values are trusted authored constants.
  const tokens=query.replace(/'(?:''|[^'])*'/g,"''").replace(/"(?:""|[^"])*"/g,'""').replace(/\x60[^\x60]*\x60/g,"");
  if(!/^(select|with)\b/i.test(query)||/;|--|\/\*/.test(tokens)||/\b(insert|update|delete|replace|drop|alter|create|attach|detach|pragma|vacuum|analyze|reindex|recursive|load_extension|grant|revoke|truncate)\b/i.test(tokens))throw new APIError("Only one read-only SELECT or non-recursive WITH query is permitted.");
- const fixture=FIXTURES[level][variant];
+ const fixture=fixtureOverride||FIXTURES[level][variant];
  const ctes=TABLES.map(([name,cols],i)=>name+"("+cols.join(",")+") AS (VALUES "+fixture[i].map(row=>"("+row.map(literal).join(",")+")").join(",")+")");
  return "WITH "+ctes.join(",")+" SELECT * FROM ("+query+") LIMIT 401";
 }
-async function runSQL(env,level,query,variant=0){
+async function runSQL(env,level,query,variant=0,fixtureOverride=null){
  if(!env.DB)throw new APIError("SQL training service is not provisioned.",503);
- const sql=sqlStatement(level,variant,query);
+ const sql=sqlStatement(level,variant,query,fixtureOverride);
  try{
  const rows=await env.DB.prepare(sql).raw({columnNames:true});
  const [columns=[],...values]=rows;if(values.length>400)throw new APIError("Query exceeds 400 rows.");
@@ -391,6 +391,7 @@ const GAME_DURATION=15*60;
 const gameCase=id=>GAME_CASES.find(g=>g.id===id);
 function shuffledIndexes(n){const a=Array.from({length:n},(_,i)=>i);for(let i=n-1;i>0;i--){const j=crypto.getRandomValues(new Uint32Array(1))[0]%(i+1);[a[i],a[j]]=[a[j],a[i]]}return a}
 function matchCase(g){
+ if(g.daily)return dailyCase(g.daily);
  const base=gameCase(g.case_id);if(!base)return null;
  if(!g.variant)return base;
  const c=structuredClone(base),v=g.variant;
@@ -401,6 +402,7 @@ function matchCase(g){
  return c;
 }
 function publicGame(g){
+ if(g?.daily)return dailyPublic(g);
  if(!g)throw new APIError("Unknown challenge.",404);
  const {records,replies,math,...rest}=g;
  return {...rest,duration_minutes:GAME_DURATION/60,actions:GAME_ACTIONS,reply_actions:GAME_REPLIES,records:records.map(({expected,...r})=>r),replies:replies.map(({expected,...r})=>r),math:math.map(({expected,...r})=>r)};
@@ -410,6 +412,7 @@ function gameFor(state,id){
  if(!g)throw new APIError("Game not found.",404);return g;
 }
 function gameAnswers(c,raw,required=false){
+ if(c.daily)return dailyGameAnswers(c,raw,required);
  if(!raw||typeof raw!=="object"||Array.isArray(raw))throw new APIError("Invalid work product.");
  const a={},put=(k,max,options=null)=>{
   const v=raw[k]??"";
@@ -472,6 +475,7 @@ async function gameScore(key,env,c,human,ai){
 }
 async function runGameAction(env,path,state,record,data,key){
  state.games??={};const now=clock();
+ if(path==="/api/game/daily/start")return dailyStart(env,record,data);
  if(path==="/api/game/start"){
   const c=gameCase(data.case_id);if(!c)throw new APIError("Choose a valid game.");
   state.gameStarts=(state.gameStarts||Object.values(state.games).map(g=>g.created)).filter(t=>t>now-86400);
@@ -483,8 +487,18 @@ async function runGameAction(env,path,state,record,data,key){
   state.gameStarts.push(now);state.games[g.id]=g;await storeState(env,record);return {game:g,case:publicGame(matchCase(g))};
  }
  const g=gameFor(state,data.id),c=matchCase(g);
+ if(path==="/api/game/daily/board")return dailyBoardAction(env,record,g,data);
+ if(path==="/api/game/build/sql"){
+  if(!c.build||g.status!=="draft"||now>g.deadline)throw new APIError("Open an active weekly build.");
+  return runSQL(env,c.build.level,data.sql,0,weeklyFixture(c.daily.period,c.build.level,0));
+ }
+ if(path==="/api/game/build/workflow"){
+  if(!c.build||g.status!=="draft"||now>g.deadline)throw new APIError("Open an active weekly build.");
+  return {output:labResult(CATALOG["gtm-"+c.build.level],dailyGameAnswers(c,data.answers))};
+ }
  if(path==="/api/game/delete"){
   if(g.inflight_until>now)throw new APIError("Wait for the running evaluation to finish.");
+  if(g.daily&&g.ranked){if(g.leaderboard){g.leaderboard=false;await storeState(env,record)}await dailyDelete(env,record,g)}
   await removeProofsFor(env,state,"game",g.id);delete state.games[g.id];await storeState(env,record);return {games:gameList(state)};
  }
  if(path==="/api/game/save"){
@@ -497,11 +511,12 @@ async function runGameAction(env,path,state,record,data,key){
  if(g.inflight_until>now)throw new APIError("The match is being evaluated. Refresh in a moment.",409);
  if(g.status==="draft"){
   g.human=gameAnswers(c,now<=g.deadline?data.answers:g.human,now<=g.deadline);
-  g.human_seconds=Math.max(0,Math.min(GAME_DURATION,now-g.created));
+  g.human_seconds=Math.max(0,Math.min(g.daily?.duration||GAME_DURATION,now-g.created));
   g.status="pending";g.submitted=now;
  }
- g.inflight_until=now+190;await storeState(env,record);
+ g.inflight_until=now+(g.daily?300:190);await storeState(env,record);
  try{
+  if(g.daily){g.result=await dailyResult(key,env,c,g);g.status="scored";g.inflight_until=0;await storeState(env,record);return {game:g,case:publicGame(c)}}
   if(!g.ai){
    const start=Date.now();g.ai=await gameOpponent(key,env,c);g.ai_seconds=(Date.now()-start)/1000;await storeState(env,record);
   }
@@ -520,9 +535,12 @@ function proofDraft(state,type,id,includeArtifact){
  const cap=s=>String(s||"").slice(0,6000);
  if(type==="game"){
   const g=gameFor(state,id);if(!g.result)throw new APIError("Finish and score the game before publishing.");
+  if(includeArtifact&&!dailyArtifactsAllowed(g))throw new APIError("Publish the score-only card during the active round. Full work can be shared after all ranked timers close.");
   const r=g.result,c=matchCase(g);
-  const obj={type,title:g.title,score:r.human.score,opponent:r.ai.score,winner:r.winner,model:r.model,benchmark:r.version,metrics:r.human.metrics.map((x,i)=>({label:x.label,score:x.score,opponent:r.ai.metrics[i].score,method:x.type})),date:r.scored_at,description:"Head-to-head outbound simulation. Both sides received the same fictional inputs, with deterministic checks and a blinded AI rubric. Not an employment certification."};
-  if(includeArtifact)obj.artifact={email:cap(g.human.email),response:cap(g.human.response),handoff:cap(g.human.handoff),queue:c.records.map(x=>({id:x.id,record:x.account,action:GAME_ACTIONS.find(([k])=>k===g.human["q_"+x.id])?.[1]||"Not assigned"}))};
+  const daily=g.daily,role=daily?DAILY_ROLES[daily.role].label:"SDR";
+  const obj={type,title:g.title,score:r.human.score,opponent:r.ai.score,winner:r.winner,model:r.model,benchmark:r.version,role,round:daily?.period,ranked:daily?!!g.ranked:undefined,metrics:r.human.metrics.map((x,i)=>({label:x.label,score:x.score,opponent:r.ai.metrics[i].score,method:x.type})),date:r.scored_at,description:daily?(g.ranked?"Ranked ":"Unranked practice ")+role+" work sample for "+daily.period+". Same fictional brief and fixed AI benchmark for every participant; objective checks and independent evidence-linked AI evaluation. Not an employment certification.":"Head-to-head outbound simulation. Both sides received the same fictional inputs, with deterministic checks and a blinded AI rubric. Not an employment certification."};
+  if(includeArtifact)obj.artifact=c.build?{sql:cap(g.human.sql),writing:c.build.fields.map(f=>({deliverable:f.label,text:cap(g.human[f.key])})),rules:[1,2,3,4].map(i=>c.build.lab.rules.find(r=>r.id===g.human["lab_rule_"+i])?.label||"Not assigned")}: {writing:daily?c.written.map(([k,label])=>({deliverable:label,text:cap(g.human[k])})):undefined,email:daily?undefined:cap(g.human.email),response:daily?undefined:cap(g.human.response),handoff:daily?undefined:cap(g.human.handoff),queue:c.records.map(x=>({id:x.id,record:x.account,action:(c.actions||GAME_ACTIONS).find(([k])=>k===g.human["q_"+x.id])?.[1]||"Not assigned"}))};
+  if(obj.artifact)for(const key of Object.keys(obj.artifact))if(obj.artifact[key]===undefined)delete obj.artifact[key];
   return obj;
  }
  if(type==="gtm"){
@@ -571,7 +589,7 @@ function proofHTML(p,url){
  const h=htmlEscape,rank=p.type==="game"?(p.winner==="human"?"Human wins":p.winner==="ai"?"AI wins":"Draw"):(p.passed?"Pass floor met":"Pass floor not met");
  const title=p.type==="game"?"Human vs AI · "+p.title:p.title;
  const artifact=p.artifact?'<section><h2>Published work artifact</h2>'+Object.entries(p.artifact).map(([k,v])=>Array.isArray(v)?'<h3>'+h(k==="queue"?"Execution records":k)+"</h3><pre>"+h(JSON.stringify(v,null,2))+"</pre>":'<h3>'+h(k==="sql"?"SQL":k==="email"?"Outbound email":k)+"</h3><pre>"+h(v)+"</pre>").join("")+'<p class="muted">The participant explicitly opted to publish this fictional work product.</p></section>':"";
- return publicHTML(title,rank+" · "+p.score.toFixed(1)+"/10"+(p.type==="game"?" vs AI "+p.opponent.toFixed(1)+"/10":""),url,'<section><img src="'+h(url+"/card.png")+'" alt="Meritlane achievement card — '+h(title)+'" width="1200" height="627" style="display:block;width:100%;height:auto;border-radius:10px"><a class="cta" href="'+h(url+"/card.png?download=1")+'" download>Download achievement card (PNG)</a><p class="muted">Anonymous Meritlane participant · '+h(new Date(p.date).toISOString().slice(0,10))+'</p><h1>'+h(title)+'</h1><div class="score">'+h(p.score.toFixed(1))+'<span class="muted"> / 10</span></div><h2>'+h(rank)+(p.type==="game"?" · AI "+h(p.opponent.toFixed(1))+"/10":"")+'</h2><p>'+h(p.description)+'</p>'+(p.model?'<p class="muted">Opponent model: '+h(p.model)+'</p>':'')+'</section><section><h2>Score breakdown</h2>'+p.metrics.map(m=>'<div class="metrics"><span>'+h(m.label)+(m.opponent!==undefined?' <span class="muted">· AI '+h(m.opponent.toFixed(1))+'/10</span>':'')+' </span><b>'+h(m.score.toFixed(1))+'/10</b></div>').join("")+'</section>'+artifact+'<section><h2>Try the challenge yourself</h2><p>Build evidence through practical revenue and GTM simulations.</p><a class="cta" href="/?workspace=talent">Practice on Meritlane</a></section>',url+"/card.png");
+ return publicHTML(title,rank+" · "+p.score.toFixed(1)+"/10"+(p.type==="game"?" vs AI "+p.opponent.toFixed(1)+"/10":""),url,'<section><img src="'+h(url+"/card.png")+'" alt="Meritlane achievement card — '+h(title)+'" width="1200" height="627" style="display:block;width:100%;height:auto;border-radius:10px"><a class="cta" href="'+h(url+"/card.png?download=1")+'" download>Download achievement card (PNG)</a><p class="muted">Anonymous Meritlane participant · '+h(new Date(p.date).toISOString().slice(0,10))+'</p><h1>'+h(title)+'</h1><div class="score">'+h(p.score.toFixed(1))+'<span class="muted"> / 10</span></div><h2>'+h(rank)+(p.type==="game"?" · AI "+h(p.opponent.toFixed(1))+"/10":"")+'</h2><p>'+h(p.description)+'</p>'+(p.model?'<p class="muted">Opponent model: '+h(p.model)+'</p>':'')+'</section><section><h2>Score breakdown</h2>'+p.metrics.map(m=>'<div class="metrics"><span>'+h(m.label)+(m.opponent!==undefined?' <span class="muted">· AI '+h(m.opponent.toFixed(1))+'/10</span>':'')+' </span><b>'+h(m.score.toFixed(1))+'/10</b></div>').join("")+'</section>'+artifact+'<section><h2>Try the challenge yourself</h2><p>Build evidence through practical revenue and GTM simulations.</p><a class="cta" href="/?page=game">Try today’s challenges</a></section>',url+"/card.png");
 }
 
 /* Universal native hiring announcements. Signed-in publishers attest authority;
@@ -634,6 +652,7 @@ async function handler(request,env){
  if(request.method==="GET"&&path==="/api/status")return json(serviceStatus(request,env));
  const user=request.headers.get("oai-authenticated-user-id");
  if(request.method==="GET"&&path==="/api/feed")return json(socialFeed(user?(await readState(env,user)).state:null,await readHiring(env),user));
+ if(request.method==="GET"&&path==="/api/game/daily")return json(await dailyView(env,user));
  if(request.method==="GET"&&path==="/api/game/catalog")return json({cases:GAME_CASES.map(g=>({id:g.id,title:g.title,brief:g.brief,duration_minutes:GAME_DURATION/60}))});
  if(request.method==="GET"&&path==="/api/market"){const {state}=await readMarket(env);return json(marketplaceView(state,user))}
  if(!user)throw new APIError("Sign in to your private Meritlane workplace to use assessments.",401);
@@ -644,7 +663,7 @@ async function handler(request,env){
   if(path==="/api/practice/catalog")return json(PUBLIC_CATALOG);
   const {state}=await readState(env,user);
   if(path==="/api/game")return json({games:gameList(state)});
-  if(path==="/api/game/match"){const g=gameFor(state,url.searchParams.get("id"));return json({game:g,case:publicGame(matchCase(g))})}
+  if(path==="/api/game/match"){const g=gameFor(state,url.searchParams.get("id"));return json({game:g,case:publicGame(matchCase(g)),board:g.daily?boardPublic((await readDailyBoard(env,validateRound(g.daily))).state):null})}
   if(path==="/api/share")return json({shares:sharedList(state)});
   if(path==="/api/tools/trials")return json({trials:state.trials||{}});
   if(path==="/api/practice")return json({attempts:Object.values(state.attempts).sort((a,b)=>b.created-a.created),progress:progress(state),custom:Object.values(state.custom).map(c=>({id:c.id,title:c.title,org:c.org,track:c.track}))});

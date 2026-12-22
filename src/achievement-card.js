@@ -22,7 +22,7 @@ function renderCardPixels(p){
  rect(0,0,CARD_W,9,colors.blue);
  round(52,40,45,45,10,colors.blue);text("M",61,72,"b34",colors.ink);
  text("Meritlane",111,73,"b34",colors.ink);
- right(game?"HUMAN VS AI  /  OUTBOUND":"GTM ENGINEERING  /  WORK SAMPLE",1148,71,"b24",colors.light,580);
+ right(game?"HUMAN VS AI  /  "+(p.role||"OUTBOUND").toUpperCase():"GTM ENGINEERING  /  WORK SAMPLE",1148,71,"b24",colors.light,580);
  rect(52,106,1096,1,colors.line);
  const title=cardLines(p.title,"b42",1096,2);
  title.forEach((part,i)=>text(part,52,159+i*47,"b42",colors.ink,1096));
@@ -44,7 +44,7 @@ function renderCardPixels(p){
   objective.slice(0,2).forEach((m,i)=>{const yy=y+85+i*58;text(m.label.includes("SQL")?"Executable SQL":m.label.includes("workflow")?"Executable workflow":m.label,586,yy,"b26",colors.ink,390);right(cardScore(m.score)+"/10",1122,yy,"b26",colors.light,130);rect(586,yy+10,536,5,colors.line);rect(586,yy+10,Math.round(536*Number(cardScore(m.score))/10),5,colors.blue)});
  }
  const footerY=478;
- text(p.sample?"ILLUSTRATIVE SAMPLE - NOT A VERIFIED RESULT":"SCORED SIMULATION",52,footerY,"b24",colors.light);
+ text(p.sample?"ILLUSTRATIVE SAMPLE - NOT A VERIFIED RESULT":p.round?(p.ranked?"RANKED ROUND":"PRACTICE ROUND")+"  /  "+p.round:"SCORED SIMULATION",52,footerY,"b24",colors.light);
  const all=p.metrics||[],metrics=game&&all.length>=5?[all[0],all[3],all[4]]:all.slice(0,3);
  const gap=18,mw=Math.floor((1096-gap*2)/3);
  metrics.forEach((m,i)=>{const x=52+i*(mw+gap);text(m.label,x,footerY+37,"r20",colors.soft,mw-90);right(cardScore(m.score)+"/10",x+mw,footerY+37,"b24",colors.ink,88);rect(x,footerY+49,mw,5,colors.line);rect(x,footerY+49,Math.round(mw*Number(cardScore(m.score))/10),5,colors.blue)});
