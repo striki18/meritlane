@@ -79,3 +79,28 @@ assert.ok(mockCalls>20);
 for(const c of Object.values(source.catalog)){assert.equal(c.checks.concat(c.rubric).reduce((n,x)=>n+x.max,0),100,c.id)}
 const html=await worker.fetch(new Request('https://meritlane.example/'),env);assert.equal(html.status,200);assert.ok((await html.text()).includes('View sample scored report'));
 console.log('PASS: authentication/isolation, 62 case teasers, private briefs, 10 actual SQLite levels, objective checks, custom test, two assigned personas, early-call failure, prep freeze, distinct 6-turn scores, coached retry and progression; NVIDIA mocked only.');
+
+// Public marketplace views never expose owner identity or private submitted evidence.
+// All transitions are checked in the Worker, not only by role-specific frontend controls.
+const publisher='publisher',partner='partner',outsider='outsider';
+const deadline=new Date(Date.now()+7*86400000).toISOString().slice(0,10);
+const offerData={company:'Fixture Co',website:'https://example.com',title:'US manufacturing intro',product:'Test-only fixture offering',icp:'US operations leaders at 100–999 employee companies',criteria:'A consented intro to an operations leader with documented workflow need',exclusions:'Existing opportunities; fabricated evidence',kind:'qualified_lead',reward:100,slots:1,deadline,acknowledge:true};
+let market=ok(await api('market/offer',offerData,publisher)),offer=market.mine[0];assert.equal(offer.reward_cents,10000);assert.equal(offer.owner,undefined);
+assert.equal(ok(await api('market',undefined,outsider)).offers.length,1);
+assert.equal(ok(await api('market',undefined,outsider)).mine.length,0);
+assert.equal((await api('market/join',{offer_id:offer.id,acknowledge:true},publisher)).status,400);
+assert.equal((await api('market/submit',{offer_id:offer.id,acknowledge:true},outsider)).status,403);
+market=ok(await api('market/join',{offer_id:offer.id,acknowledge:true},partner));assert.equal(market.joins.length,1);
+const info={offer_id:offer.id,account:'Fixture Buyer',domain:'fixture-buyer.example',role:'Operations director',reference:'Test fixture professional contact',evidence:'Test fixture documentation of fit and permission',next_step:'Test fixture meeting',acknowledge:true};
+market=ok(await api('market/submit',info,partner));const lead=market.submissions[0];assert.equal(lead.status,'submitted');assert.equal(lead.participant,undefined);
+assert.equal((await api('market/submit',info,partner)).status,400);
+assert.equal(ok(await api('market',undefined,outsider)).submissions.length,0);
+const publicResponse=await worker.fetch(new Request('https://meritlane.example/api/market'),env);assert.equal(publicResponse.status,200);assert.equal((await publicResponse.json()).submissions.length,0);
+assert.equal((await api('market/review',{id:lead.id,decision:'approved',review:'Meets criteria'},outsider)).status,403);
+market=ok(await api('market/review',{id:lead.id,decision:'approved',review:'Meets fixture criteria'},publisher));assert.equal(market.submissions[0].status,'approved');assert.equal(market.offers.length,0);
+assert.equal((await api('market/confirm-payout',{id:lead.id},partner)).status,400);
+market=ok(await api('market/record-payout',{id:lead.id,payout_reference:'Test reference only',acknowledge:true},publisher));assert.equal(market.submissions[0].status,'payout_reported');
+assert.equal((await api('market/confirm-payout',{id:lead.id},publisher)).status,403);
+market=ok(await api('market/confirm-payout',{id:lead.id},partner));assert.equal(market.submissions[0].status,'paid_confirmed');
+assert.equal((await api('market/close',{offer_id:offer.id},outsider)).status,403);
+console.log('PASS: marketplace post, join, duplicate prevention, private lead evidence, company-only approval and payout record, partner-only payment confirmation, reward-slot limit; no money transferred.');

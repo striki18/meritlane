@@ -171,6 +171,92 @@ function checkAnswers(c,raw,complete=false){
  if(!raw||typeof raw!=="object"||Array.isArray(raw))throw new APIError("Invalid deliverables.");
  const out={};for(const f of c.fields){let v=raw[f.key]??"";if(typeof v!=="string"||v.length>25000)throw new APIError("Invalid length for "+f.label+".");v=v.trim();if(complete&&!v)throw new APIError("Complete "+f.label+".");out[f.key]=v}return out;
 }
+/* Cross-account commercial lead campaigns. All identities and submitted evidence
+   are private to their respective participant and campaign publisher. */
+const marketplacePath="marketplace/v1.json";
+async function readMarket(env){
+ if(!env.BUCKET)throw new APIError("Campaign storage is unavailable.",503);
+ const ob=await env.BUCKET.get(marketplacePath);
+ return {path:marketplacePath,etag:ob?.etag||null,state:ob?await ob.json():{offers:{},joins:{},leads:{}}};
+}
+function marketString(data,k,max,required=true){
+ const val=typeof data[k]==="string"?data[k].trim():"";
+ if(val.length>max||required&&!val)throw new APIError("Provide a valid "+k.replaceAll("_"," ")+".");
+ return val;
+}
+function publicOffer(o){const {owner,...p}=o;return p}
+function publicLead(l,viewer,owner){
+ const {participant,...p}=l;return {...p,mine:participant===viewer,publisher:owner===viewer};
+}
+function marketplaceView(state,user){
+ const offers=Object.values(state.offers),mine=user?offers.filter(o=>o.owner===user):[],publicOffers=offers.filter(o=>o.status==="open"&&o.deadline>Date.now()&&o.approved<o.slots);
+ const joins=user?Object.values(state.joins).filter(j=>j.participant===user).map(j=>({id:j.id,offer_id:j.offer_id,joined:j.joined,offer:state.offers[j.offer_id]?publicOffer(state.offers[j.offer_id]):null})):[];
+ const submissions=user?Object.values(state.leads).filter(l=>l.participant===user||state.offers[l.offer_id]?.owner===user).map(l=>publicLead(l,user,state.offers[l.offer_id]?.owner)):[];
+ return {offers:publicOffers.sort((a,b)=>b.created-a.created).map(publicOffer),mine:mine.map(publicOffer),joins,submissions};
+}
+function ownedOffer(state,id,user){
+ const o=typeof id==="string"&&Object.hasOwn(state.offers,id)?state.offers[id]:null;
+ if(!o)throw new APIError("Campaign not found.",404);
+ if(user&&o.owner!==user)throw new APIError("Only the publisher may manage this campaign.",403);
+ return o;
+}
+function leadFor(state,id){
+ const l=typeof id==="string"&&Object.hasOwn(state.leads,id)?state.leads[id]:null;
+ if(!l)throw new APIError("Submission not found.",404);return l;
+}
+function marketOpened(o){return o.status==="open"&&o.deadline>Date.now()&&o.approved<o.slots}
+async function marketAction(env,path,data,user){
+ const rec=await readMarket(env),s=rec.state;
+ if(path==="/api/market/offer"){
+  if(data.acknowledge!==true)throw new APIError("Confirm that the company will honor approved rewards and has permission to post this offering.");
+  if(Object.values(s.offers).filter(o=>o.owner===user).length>=30||Object.keys(s.offers).length>=2000)throw new APIError("Campaign limit reached.");
+  const company=marketString(data,"company",140),website=marketString(data,"website",500),title=marketString(data,"title",120),product=marketString(data,"product",1800),icp=marketString(data,"icp",1500),criteria=marketString(data,"criteria",2200),exclusions=marketString(data,"exclusions",1000,false);
+  let parsed;try{parsed=new URL(website)}catch{throw new APIError("Use a valid HTTPS company website.")}if(parsed.protocol!=="https:"||parsed.username||parsed.password)throw new APIError("Use a valid HTTPS company website.");
+  const kind=data.kind;if(!["qualified_lead","attended_meeting"].includes(kind))throw new APIError("Select a qualification event.");
+  const cents=Math.round(Number(data.reward)*100),slots=Number(data.slots),deadline=Date.parse(data.deadline+"T23:59:59Z");
+  if(!Number.isFinite(cents)||cents<100||cents>1000000||!Number.isInteger(slots)||slots<1||slots>500||!Number.isFinite(deadline)||deadline<=Date.now()||deadline>Date.now()+366*86400000)throw new APIError("Enter a USD reward ($1–$10,000), 1–500 paid results, and a future end date within one year.");
+  const id=uid();s.offers[id]={id,owner:user,company,website:parsed.href,title,product,icp,criteria,exclusions,kind,reward_cents:cents,slots,approved:0,deadline,created:clock(),status:"open",market:"United States"};
+ }else if(path==="/api/market/join"){
+  const o=ownedOffer(s,data.offer_id);
+  if(o.owner===user)throw new APIError("You cannot join your own lead campaign.");
+  if(!marketOpened(o))throw new APIError("This campaign is no longer accepting participants.");
+  if(data.acknowledge!==true)throw new APIError("Confirm the campaign terms and compliant prospecting before joining.");
+  if(Object.values(s.joins).some(j=>j.participant===user&&j.offer_id===o.id))return marketplaceView(s,user);
+  let id=uid();s.joins[id]={id,participant:user,offer_id:o.id,joined:clock()};
+ }else if(path==="/api/market/submit"){
+  const o=ownedOffer(s,data.offer_id);
+  if(!marketOpened(o))throw new APIError("This campaign is closed to submissions.");
+  if(!Object.values(s.joins).some(j=>j.participant===user&&j.offer_id===o.id))throw new APIError("Join this campaign before submitting a lead.",403);
+  if(o.owner===user||data.acknowledge!==true)throw new APIError("Confirm appropriate permission and accuracy before submitting a business lead.");
+  const account=marketString(data,"account",180),domain=marketString(data,"domain",300),role=marketString(data,"role",140),reference=marketString(data,"reference",500),evidence=marketString(data,"evidence",1800),next_step=marketString(data,"next_step",1000);
+  let normalized=domain.toLowerCase().replace(/^https?:\/\//,"").replace(/\/.*$/,"").replace(/^www\./,"");
+  if(!/^[a-z0-9.-]+\.[a-z]{2,}$/i.test(normalized))throw new APIError("Provide a valid target company domain.");
+  if(Object.values(s.leads).some(l=>l.offer_id===o.id&&l.domain===normalized&&l.reference.toLowerCase()===reference.toLowerCase()&&l.status!=="rejected"))throw new APIError("A submission for this company/contact is already registered.");
+  if(Object.values(s.leads).filter(l=>l.participant===user&&l.offer_id===o.id).length>=100)throw new APIError("Submission limit reached.");
+  const id=uid();s.leads[id]={id,offer_id:o.id,participant:user,candidate:"Partner "+id.slice(0,6).toUpperCase(),account,domain:normalized,role,reference,evidence,next_step,created:clock(),reward_cents:o.reward_cents,status:"submitted",review:""};
+ }else if(path==="/api/market/review"){
+  const l=leadFor(s,data.id),o=ownedOffer(s,l.offer_id,user);
+  if(l.status!=="submitted")throw new APIError("Only pending submissions can be reviewed.");
+  if(!["approved","rejected"].includes(data.decision))throw new APIError("Select approve or reject.");
+  const review=marketString(data,"review",1000);
+  if(data.decision==="approved"){if(o.approved>=o.slots)throw new APIError("All paid result slots are allocated.");o.approved++;}
+  l.status=data.decision;l.review=review;l.reviewed=clock();
+ }else if(path==="/api/market/close"){
+  const o=ownedOffer(s,data.offer_id,user);o.status="closed";
+ }else if(path==="/api/market/record-payout"){
+  const l=leadFor(s,data.id);ownedOffer(s,l.offer_id,user);
+  if(l.status!=="approved")throw new APIError("Only approved rewards can be marked as sent.");
+  if(data.acknowledge!==true)throw new APIError("Confirm the reward was actually paid outside Meritlane.");
+  l.payout_reference=marketString(data,"payout_reference",200);l.status="payout_reported";l.payout_reported=clock();
+ }else if(path==="/api/market/confirm-payout"){
+  const l=leadFor(s,data.id);if(l.participant!==user)throw new APIError("Only the partner may confirm receiving payment.",403);
+  if(l.status!=="payout_reported")throw new APIError("The company has not recorded a payment.");
+  l.status="paid_confirmed";l.paid_confirmed=clock();
+ }else throw new APIError("Not found.",404);
+ await storeState(env,rec);
+ return marketplaceView(s,user);
+}
+
 async function handler(request,env){
  const url=new URL(request.url),path=url.pathname;
  if(request.method==="GET"&&(path==="/"||path==="/Meritlane.html")){
@@ -181,6 +267,7 @@ async function handler(request,env){
  if(request.method==="GET"&&path==="/api/practice/catalog")return json(PUBLIC_CATALOG);
  if(request.method==="GET"&&path==="/api/status")return json({configured:!!keyFor(request,env),serverConfigured:!!env.NVIDIA_API_KEY,model:model(env),speechMode:"browser",asr:"Browser speech recognition",tts:"Browser speech synthesis"});
  const user=request.headers.get("oai-authenticated-user-id");
+ if(request.method==="GET"&&path==="/api/market"){const {state}=await readMarket(env);return json(marketplaceView(state,user))}
  if(!user)throw new APIError("Sign in to your private Meritlane workplace to use assessments.",401);
  const key=keyFor(request,env);
  if(request.method==="GET"){
@@ -199,6 +286,7 @@ async function handler(request,env){
  if(!request.headers.get("content-type")?.startsWith("application/json"))throw new APIError("JSON required.",415);
  const text=await request.text();if(text.length>1_500_000)throw new APIError("Request too large.",413);
  let data;try{data=JSON.parse(text)}catch{throw new APIError("Invalid request.")}if(!data||typeof data!=="object"||Array.isArray(data))throw new APIError("Invalid request.");
+ if(path.startsWith("/api/market/"))return json(await marketAction(env,path,data,user));
  if(path==="/api/key/check"){await llm(key,env,[{role:"user",content:"Reply only with READY."}],32,0.1);return json({configured:true,model:model(env)})}
  const record=await readState(env,user),state=record.state;
  let result;
