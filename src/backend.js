@@ -101,7 +101,7 @@ async function evaluatePractice(key,env,a,c,calls){
  if(callRubric){
   callAverage=calls.length?calls.reduce((n,x)=>n+x.assessment.total,0)/calls.length:0;
   callFloor=calls.length===c.required_calls&&calls.every(x=>x.assessment.passed)&&callAverage>=c.call_average;
-  series=[{id:callRubric.id,label:callRubric.label,max:callRubric.max,points:Math.round(callAverage*callRubric.max/100),feedback:"Average of latest assigned conversations: "+Math.round(callAverage)+"/100. "+(callFloor?"Call floor passed.":"Call floor not met."),type:"call evidence",passed:callFloor}];
+  series=[{id:callRubric.id,label:callRubric.label,max:callRubric.max,points:Math.round(callAverage*callRubric.max/100),feedback:"Average of latest assigned conversations: "+(Math.round(callAverage)/10).toFixed(1)+"/10. "+(callFloor?"Call floor passed.":"Call floor not met."),type:"call evidence",passed:callFloor}];
  }
  const criteria=[...r.criteria,...series,...checks],total=criteria.reduce((n,x)=>n+x.points,0);
  return {schema:2,total,criteria,summary:r.summary,practice:r.practice,callAverage,callFloor,passed:total>=c.threshold&&r.criteria.every(x=>x.points>=x.max*.6)&&checks.every(x=>x.passed)&&callFloor,threshold:c.threshold,model:model(env)};
@@ -146,7 +146,7 @@ function callFor(state,id){const c=typeof id==="string"?state.calls[id]:null;if(
 function getChallenge(id,state){if(typeof id!=="string")throw new APIError("Unknown assessment.");const c=Object.hasOwn(CATALOG,id)?CATALOG[id]:state?.custom&&Object.hasOwn(state.custom,id)?state.custom[id]:null;if(!c)throw new APIError("Unknown assessment.");return c}
 function allowed(c,state){return c.track==="campaign"||c.custom||c.level<=progress(state)[c.track]}
 function publicCase(c){
- const {prospect,personas,benchmark,...r}=c;
+ const {prospect,personas,benchmark,segment,segment_label,segment_size,market,...r}=c;
  r.checks=c.checks.map(({expected,tolerance,...x})=>x);
  if(personas)r.personas=personas.map(({id,name,initials,role,account,mode,signal,brief,goal})=>({id,name,initials,role,account,mode,signal,brief,goal}));
  return r;
@@ -157,11 +157,11 @@ function latestCalls(state,a){return (a.assigned||[]).map(p=>Object.values(state
 function customCreate(state,data){
  if(Object.keys(state.custom).length>=25)throw new APIError("Custom test limit reached.");
  const str=(k,max)=>String(data[k]||"").trim().slice(0,max);
- const title=str("title",160)||"Custom US sales role",company=str("company",120)||"Custom employer",jd=str("jd",12000),url=str("url",1000),product=str("product",500),icp=str("icp",500),objections=str("objections",500);
+ const title=str("title",160)||"Custom sales role",company=str("company",120)||"Custom employer",jd=str("jd",12000),url=str("url",1000),product=str("product",500),icp=str("icp",500),objections=str("objections",500);
  if(!jd&&!(product&&icp&&objections))throw new APIError("Paste the job description, or fill all three employer test fields. Job URLs are references, not automatically scraped.");
  const track=PUBLIC_CATALOG.tracks.some(t=>t.id===data.track)?data.track:"sdr";
  const c=structuredClone(CATALOG[track+"-1"]),id="custom-"+uid();
- c.id=id;c.custom=true;c.title=title;c.org=company;c.source={url,jd,product,icp,objections};c.teaser="Custom US work sample · source separated from fictional data";
+ c.id=id;c.custom=true;c.title=title;c.org=company;c.source={url,jd,product,icp,objections};c.teaser="Custom work sample · source separated from fictional data";
  c.scenario="Custom assessment for "+title+" at "+company+". Use the fictional training exercise below. Source information is supplied by the creator and not independently verified. Do not invent company pricing, product capabilities, outcomes or customer facts. "+c.scenario;
  c.data="CREATOR-SUPPLIED ROLE / PRODUCT INFORMATION (not independently verified):\n"+(jd||("Product: "+product+"\nTarget buyer: "+icp+"\nObjections: "+objections))+"\n\nFICTIONAL CASE DATA (not facts about "+company+"):\n"+c.data;
  if(c.personas)c.personas=c.personas.map(p=>({...p,role:icp?icp.slice(0,120)+" · "+p.mode:p.role,public:p.public+" Candidate-provided role/product context: "+(product||jd.slice(0,3000)),private:p.private+" If relevant, realistically raise these supplied objections: "+objections+". Context above is user-provided, not verified. Never infer pricing or real customer facts."}));
@@ -215,7 +215,7 @@ async function marketAction(env,path,data,user){
   const kind=data.kind;if(!["qualified_lead","attended_meeting"].includes(kind))throw new APIError("Select a qualification event.");
   const cents=Math.round(Number(data.reward)*100),slots=Number(data.slots),deadline=Date.parse(data.deadline+"T23:59:59Z");
   if(!Number.isFinite(cents)||cents<100||cents>1000000||!Number.isInteger(slots)||slots<1||slots>500||!Number.isFinite(deadline)||deadline<=Date.now()||deadline>Date.now()+366*86400000)throw new APIError("Enter a USD reward ($1–$10,000), 1–500 paid results, and a future end date within one year.");
-  const id=uid();s.offers[id]={id,owner:user,company,website:parsed.href,title,product,icp,criteria,exclusions,kind,reward_cents:cents,slots,approved:0,deadline,created:clock(),status:"open",market:"United States"};
+  const id=uid();s.offers[id]={id,owner:user,company,website:parsed.href,title,product,icp,criteria,exclusions,kind,reward_cents:cents,slots,approved:0,deadline,created:clock(),status:"open",market:"Global"};
  }else if(path==="/api/market/join"){
   const o=ownedOffer(s,data.offer_id);
   if(o.owner===user)throw new APIError("You cannot join your own lead campaign.");
@@ -257,11 +257,100 @@ async function marketAction(env,path,data,user){
  return marketplaceView(s,user);
 }
 
+/* An unauthenticated, read-only daily feed selects up to five currently listed
+   revenue jobs from public employer ATS endpoints. URLs are fixed/allowlisted. */
+const FEED_BOARDS=[
+ ["greenhouse","devrev","DevRev"],["greenhouse","energyexemplarllc","Energy Exemplar"],
+ ["lever","drivetrain","Drivetrain"],["greenhouse","eonio","Eon"],["greenhouse","soci","SOCi"],
+ ["ashby","aleph","Aleph"],["greenhouse","sumologic","Sumo Logic"],
+ ["greenhouse","sprinto","Sprinto"],["greenhouse","gushwork","Gushwork"]
+];
+const FEED_FALLBACK=[
+ {company:"Deel",title:"Sales Development Representative, Mid Market I",loc:"Remote, India",url:"https://jobs.deel.com/deel/job-details/bd68ac86-e9af-4805-9b75-6678c29d8ad0/overview",brief:"Research potential customers, qualify opportunities, run multichannel outbound and hand qualified pipeline to account executives.",track:"sdr"},
+ {company:"DevRev",title:"Sales Development Representative",loc:"Bangalore, India",url:"https://job-boards.greenhouse.io/devrev/jobs/6286138004",brief:"Identify and engage potential customers, qualify opportunities and coordinate with sales to build pipeline.",track:"sdr"},
+ {company:"Drivetrain",title:"Business Development Representative",loc:"Remote, India",url:"https://jobs.lever.co/drivetrain/01cd2a2f-cc4a-471e-9fc7-b812d503f9bc",brief:"Develop new pipeline for financial planning and decision-making software. Review the listing for exact requirements.",track:"sdr"},
+ {company:"Eon",title:"Sales Development Representative",loc:"New York, United States",url:"https://job-boards.greenhouse.io/eonio/jobs/4705904101",brief:"Outbound prospecting via calls, email and social channels; qualify pipeline for larger SaaS buyers.",track:"sdr"},
+ {company:"SOCi",title:"Sales Development Representative",loc:"Remote, United States",url:"https://job-boards.greenhouse.io/soci/jobs/6231629004",brief:"Identify and qualify prospects, develop pipeline and collaborate with account executives.",track:"sdr"}
+];
+function dayKey(now=new Date()){return new Intl.DateTimeFormat("en-CA",{timeZone:"Asia/Kolkata",year:"numeric",month:"2-digit",day:"2-digit"}).format(now)}
+function roleTrack(t){
+ if(/sales development|business development representative|\bsdr\b|\bbdr\b|outbound sales representative/i.test(t))return "sdr";
+ if(/account executive|sales executive|sales specialist/i.test(t))return "ae";
+ if(/gtm engineer|growth engineer|go.to.market engineer|sales automation/i.test(t))return "gtm";
+ if(/revenue operations|revops|sales operations/i.test(t))return "revops";
+ if(/customer success (manager|associate|specialist|lead)/i.test(t))return "cs";
+ return null;
+}
+function briefFrom(raw,track){
+ let d=String(raw||"").replace(/<[^>]*>/g," ").replace(/&[^;]{1,9};/g," ").toLowerCase();
+ const signals=[[/prospect|outbound|cold.call/,"prospecting and outbound"],[/qualif/,"lead qualification"],[/crm|salesforce|hubspot/,"CRM accuracy"],[/handoff|handover|account executives/,"sales-team coordination"],[/pipeline|forecast/,"pipeline management"],[/demo|discovery/,"discovery or demos"],[/negotiat|close deals/,"commercial negotiation"],[/integrat|automation|api|sql/,"data or workflow automation"],[/retention|renewal|adoption|onboard/,"customer adoption or retention"],[/analytics|reporting|dashboard/,"reporting and analytics"]].filter(([r])=>r.test(d)).map(x=>x[1]).slice(0,4);
+ const defaults={sdr:"Sales development opportunity; review the original description for exact prospecting and qualification responsibilities.",ae:"Revenue role; review the original description for sales-cycle responsibilities and requirements.",gtm:"GTM technical role; review the original description for data and workflow responsibilities.",revops:"Revenue operations role; review the original description for reporting and systems responsibilities.",cs:"Customer success role; review the original description for customer and account responsibilities."};
+ return signals.length?"The posting mentions "+signals.join(", ")+". Review the original for exact requirements.":defaults[track];
+}
+function validJobUrl(url,provider){
+ try{let u=new URL(url);return u.protocol==="https:"&&(
+ provider==="greenhouse"&&["boards.greenhouse.io","job-boards.greenhouse.io","job-boards.eu.greenhouse.io"].includes(u.hostname)||
+ provider==="lever"&&["jobs.lever.co","jobs.eu.lever.co"].includes(u.hostname)||
+ provider==="ashby"&&u.hostname==="jobs.ashbyhq.com")?u.href:null;}catch{return null}
+}
+async function fetchBoard([provider,board,company]){
+ let url=provider==="greenhouse"?"https://boards-api.greenhouse.io/v1/boards/"+board+"/jobs?content=true":provider==="lever"?"https://api.lever.co/v0/postings/"+board+"?mode=json":"https://api.ashbyhq.com/posting-api/job-board/"+board;
+ try{
+  const r=await fetch(url,{headers:{accept:"application/json"},signal:AbortSignal.timeout(5000)});if(!r.ok)return [];
+  const d=await r.json(),items=provider==="lever"?d:d.jobs;
+  if(!Array.isArray(items))return [];
+  return items.slice(0,1000).map(item=>{
+   const title=String(item.title||item.text||"").slice(0,180),track=roleTrack(title);
+   if(!track||item.isListed===false)return null;
+   const url=validJobUrl(item.absolute_url||item.hostedUrl||item.jobUrl,provider);if(!url)return null;
+   const loc=String(typeof item.location==="string"?item.location:item.location?.name||item.categories?.location||"Location in original post").slice(0,300);
+   const timestamp=Date.parse(item.updated_at||item.publishedAt||"")||Number(item.createdAt)||0;
+   return {company,title,track,loc,url,brief:briefFrom(item.content||item.descriptionPlain||item.description||item.descriptionHtml,track),timestamp};
+  }).filter(Boolean);
+ }catch{return []}
+}
+async function dailyFeed(env){
+ const day=dayKey(),path="feed/daily-selection-v1.json",previous=await env.BUCKET?.get(path);
+ let prior=null;try{prior=previous?await previous.json():null}catch{}
+ if(prior?.day===day)return prior;
+ const all=(await Promise.all(FEED_BOARDS.map(fetchBoard))).flat().sort((a,b)=>b.timestamp-a.timestamp);
+ const unique=[],used=new Set(),india=all.filter(x=>/india|bangalore|bengaluru|hyderabad|pune|mumbai|delhi|chennai|gurgaon|gurugram/i.test(x.loc));
+ // Reserve up to two slots for India-based positions when currently listed, then
+ // diversify employers and roles. All five come from real public listings.
+ const add=(j)=>{if(unique.length<5&&!used.has(j.company)){used.add(j.company);unique.push(j)}};
+ india.slice(0,15).forEach(j=>{if(unique.length<2)add(j)});
+ all.forEach(add);
+ // Seed the current day with verified official links only. Future failures are
+ // explicitly labeled as older selections rather than imaginary fresh listings.
+ const dated="2026-12-22";
+ if(day===dated)FEED_FALLBACK.forEach(add);
+ let data=unique.length?{day,checked_on:day,source:all.length?"live employer listings":"curated employer listings",jobs:unique}:prior?.jobs?.length?{...prior,day,source:"last available selection",stale:true}:{day,checked_on:dated,source:"last available curated selection",stale:true,jobs:FEED_FALLBACK};
+ data.jobs=data.jobs.slice(0,5);if(env.BUCKET)try{await env.BUCKET.put(path,JSON.stringify(data),{httpMetadata:{contentType:"application/json"}})}catch{}
+ return data;
+}
+function trialUpdate(state,data){
+ const id=typeof data.id==="string"?data.id:"";
+ if(!/^[a-z0-9-]{1,50}$/.test(id)||["constructor","prototype"].includes(id))throw new APIError("Invalid tool.");
+ state.trials??={};
+ if(data.action==="remove"){delete state.trials[id];return}
+ if(data.action==="cancel"){
+  const tr=state.trials[id];if(!tr||data.confirmed!==true)throw new APIError("Confirm you already canceled with the provider.");
+  tr.status="cancelled";tr.cancelled_at=Date.now();return;
+ }
+ if(data.action!=="save")throw new APIError("Unknown trial action.");
+ const end=Number(data.end_at),renewal=data.renewal;
+ if(!Number.isFinite(end)||end<Date.now()-730*86400000||end>Date.now()+366*86400000||!["yes","no","unknown"].includes(renewal))throw new APIError("Choose a valid trial end date/time and billing status.");
+ if(!state.trials[id]&&Object.keys(state.trials).length>=120)throw new APIError("Trial tracking limit reached.");
+ const plan=String(data.plan||"").trim().slice(0,120);
+ state.trials[id]={id,status:"active",end_at:end,renewal,plan,started_at:state.trials[id]?.started_at||Date.now()};
+}
+
 async function handler(request,env){
  const url=new URL(request.url),path=url.pathname;
  if(request.method==="GET"&&(path==="/"||path==="/Meritlane.html")){
   return new Response(APP_HTML,{headers:{"Content-Type":"text/html; charset=utf-8","Cache-Control":"no-store","X-Content-Type-Options":"nosniff","Referrer-Policy":"no-referrer"}});
  }
+ if(request.method==="GET"&&path==="/api/feed")return json(await dailyFeed(env));
  if(path==="/favicon.ico")return new Response(null,{status:204});
  if(!path.startsWith("/api/"))throw new APIError("Not found.",404);
  if(request.method==="GET"&&path==="/api/practice/catalog")return json(PUBLIC_CATALOG);
@@ -274,6 +363,7 @@ async function handler(request,env){
   if(path==="/api/status")return json({configured:!!key,serverConfigured:!!env.NVIDIA_API_KEY,model:model(env),speechMode:"browser",asr:"Browser speech recognition",tts:"Browser speech synthesis"});
   if(path==="/api/practice/catalog")return json(PUBLIC_CATALOG);
   const {state}=await readState(env,user);
+  if(path==="/api/tools/trials")return json({trials:state.trials||{}});
   if(path==="/api/practice")return json({attempts:Object.values(state.attempts).sort((a,b)=>b.created-a.created),progress:progress(state),custom:Object.values(state.custom).map(c=>({id:c.id,title:c.title,org:c.org,track:c.track}))});
   if(path==="/api/practice/challenge"){const c=getChallenge(url.searchParams.get("challenge"),state);if(!allowed(c,state))throw new APIError("Complete the preceding level to receive the full case.",403);return json(publicCase(c))}
   if(path==="/api/calls/audio"){const c=callFor(state,url.searchParams.get("id"));if(!c.clip)throw new APIError("No clip saved.",404);const ob=await env.BUCKET.get("clips/"+c.id);if(!ob)throw new APIError("Clip unavailable.",404);return new Response(ob.body,{headers:{"Content-Type":c.clip,"Cache-Control":"private, no-store"}})}
@@ -290,7 +380,8 @@ async function handler(request,env){
  if(path==="/api/key/check"){await llm(key,env,[{role:"user",content:"Reply only with READY."}],32,0.1);return json({configured:true,model:model(env)})}
  const record=await readState(env,user),state=record.state;
  let result;
- if(path==="/api/custom/create"){
+ if(path==="/api/tools/trials"){trialUpdate(state,data);result={trials:state.trials};}
+ else if(path==="/api/custom/create"){
   const c=customCreate(state,data);result={challenge:publicCase(c),link:"/?test="+c.id};
  }else if(path==="/api/practice/start"){
   const c=getChallenge(data.challenge,state);

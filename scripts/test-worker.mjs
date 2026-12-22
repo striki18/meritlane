@@ -104,3 +104,30 @@ assert.equal((await api('market/confirm-payout',{id:lead.id},publisher)).status,
 market=ok(await api('market/confirm-payout',{id:lead.id},partner));assert.equal(market.submissions[0].status,'paid_confirmed');
 assert.equal((await api('market/close',{offer_id:offer.id},outsider)).status,403);
 console.log('PASS: marketplace post, join, duplicate prevention, private lead evidence, company-only approval and payout record, partner-only payment confirmation, reward-slot limit; no money transferred.');
+
+// Feed reads public employer lists, respects cap, caches by day and prioritizes
+// India-eligible opportunities without changing original listing locations.
+let boardCalls=0;
+globalThis.fetch=async(url)=>{
+ boardCalls++;const u=new URL(url);
+ if(u.hostname==="boards-api.greenhouse.io"){
+  const board=u.pathname.split("/")[3],india=["devrev","energyexemplarllc"].includes(board);
+  return Response.json({jobs:[{id:1,title:"Sales Development Representative",absolute_url:"https://job-boards.greenhouse.io/"+board+"/jobs/12345",location:{name:india?"Bangalore, India":"London, United Kingdom"},updated_at:new Date().toISOString(),content:"Run outbound prospecting, qualify prospects and maintain CRM."},{id:2,title:"Software engineer",absolute_url:"https://job-boards.greenhouse.io/"+board+"/jobs/23456",location:{name:"Remote"}}]});
+ }
+ if(u.hostname==="api.lever.co")return Response.json([{text:"Business Development Representative",hostedUrl:"https://jobs.lever.co/drivetrain/test",categories:{location:"India"},createdAt:Date.now(),description:"Lead qualification"}]);
+ if(u.hostname==="api.ashbyhq.com")return Response.json({jobs:[{title:"Account Executive",jobUrl:"https://jobs.ashbyhq.com/aleph/test",location:"Canada",publishedAt:new Date().toISOString(),descriptionPlain:"Run discovery and demos",isListed:true}]});
+ throw new Error("Unexpected outbound fixture");
+};
+let f=ok(await api("feed",undefined,""));assert.equal(f.jobs.length,5);assert.ok(f.jobs.some(j=>/India/.test(j.loc)));assert.equal(new Set(f.jobs.map(j=>j.company)).size,5);assert.ok(f.jobs.every(j=>j.url.startsWith("https://")&&j.brief));
+const fetchCount=boardCalls;assert.deepEqual(ok(await api("feed",undefined,"")),f);assert.equal(boardCalls,fetchCount);
+const tdata={id:"apollo",action:"save",end_at:Date.now()+86400000,renewal:"yes",plan:"test only"};
+const trials=ok(await api("tools/trials",tdata,"owner")).trials;
+assert.equal(trials.apollo.status,"active");assert.equal(ok(await api("tools/trials",undefined,"another")).trials.apollo,undefined);
+assert.equal((await api("tools/trials",{id:"apollo",action:"cancel",confirmed:false},"owner")).status,400);
+assert.equal(ok(await api("tools/trials",{id:"apollo",action:"cancel",confirmed:true},"owner")).trials.apollo.status,"cancelled");
+assert.equal(ok(await api("tools/trials",{id:"apollo",action:"remove"},"owner")).trials.apollo,undefined);
+assert.equal((await api("tools/trials",tdata,"")).status,401);
+assert.equal(cat.challenges['sdr-1'].segment_label,undefined);assert.equal(cat.challenges['sdr-6'].segment,undefined);
+const {Script}=await import("node:vm");const htmlSource=readFileSync(new URL('../src/index.html',import.meta.url),'utf8');new Script(htmlSource.split('<script>')[1].split('</script>')[0]);
+assert.ok(htmlSource.includes("See original post")&&htmlSource.includes("Tools in trial")&&htmlSource.includes("metric10(x.points,x.max)"));
+console.log("PASS: daily feed maximum five distinct employers, India priority and daily cache, authenticated private trial deadline/save/cancel/remove, normalized score display and segment-free catalog; external job boards mocked.");
