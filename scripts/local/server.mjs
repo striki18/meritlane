@@ -5,13 +5,16 @@ import {openLocalApplication} from './sqlite-adapter.mjs';
 import {runIsolatedSQL} from './sql-exercise.mjs';
 import {localAPI} from '../../src/v1/local-api.js';
 import {authorizeFormalAttempt} from '../../src/v1/company.js';
+import {gatewayServices} from '../../src/v1/ai-gateway.js';
+import {seedPractice} from './seed-practice.mjs';
 import {seedLearning} from './seed-learning.mjs';
 import {seedRoles} from '../../src/v1/organization-foundation.js';
 const dir=resolve(process.env.MERITLANE_LOCAL_DATA||'local-data');mkdirSync(dir,{recursive:true,mode:0o700});mkdirSync(join(dir,'mail'),{recursive:true,mode:0o700});
 const app=openLocalApplication(join(dir,'application.sqlite'));
 const env={LOCAL_TEST_MODE:true,APP_DB:app.APP_DB,SQL:{run:runIsolatedSQL},MAILER:{mode:'local-file-test-adapter',async send(message){writeFileSync(join(dir,'mail',crypto.randomUUID()+'.json'),JSON.stringify(message,null,2),{mode:0o600})}}};
+env.CREDENTIAL_MASTER_KEY=process.env.MERITLANE_CREDENTIAL_MASTER_KEY;Object.assign(env,gatewayServices(env));
 env.authorizeFormalAttempt=(u,s)=>authorizeFormalAttempt(env,u,s);
-await seedRoles(env);await seedLearning(env);
+await seedRoles(env);await seedLearning(env);await seedPractice(env);
 const port=Number(process.env.PORT||8788);
 const server=createServer(async(req,res)=>{
  try{if(req.headers.host!=='127.0.0.1:'+port){res.writeHead(403);return res.end('Loopback host required')}
