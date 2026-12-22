@@ -1,7 +1,9 @@
 import {readFileSync} from 'node:fs';
 import {publishVersion,SDR_COMPETENCIES} from '../../src/v1/assessment-engine.js';
 import {applicationDB,getOne} from '../../src/v1/db.js';
-import {runIsolatedSQL} from './sql-exercise.mjs';
+import {DatabaseSync} from 'node:sqlite';
+// Only curated, repository-owned reference solutions execute here. Candidate SQL always runs in the restricted subprocess.
+function expectedRows(schema,rows,solution){const db=new DatabaseSync(':memory:',{allowExtension:false});try{for(const t of schema){db.exec('CREATE TABLE '+t.name+' ('+t.columns.map(c=>c.name+' '+c.type).join(',')+')');const insert=db.prepare('INSERT INTO '+t.name+' VALUES ('+t.columns.map(()=>'?').join(',')+')');for(const row of rows[t.name])insert.run(...row)}db.exec('PRAGMA query_only=ON');return db.prepare(solution).all()}finally{db.close()}}
 const catalog=JSON.parse(readFileSync(new URL('../../src/catalog.json',import.meta.url)));
 const schema=Object.entries({accounts:{id:'INTEGER',region:'TEXT',icp:'INTEGER',domain:'TEXT'},leads:{id:'INTEGER',account_id:'INTEGER',email:'TEXT',score:'INTEGER',consent:'INTEGER',status:'TEXT',created_day:'INTEGER'},touches:{lead_id:'INTEGER',day:'INTEGER',channel:'TEXT',result:'TEXT'},opportunities:{account_id:'INTEGER',stage:'TEXT',amount:'REAL',probability:'REAL'}}).map(([name,cols])=>({name,columns:Object.entries(cols).map(([name,type])=>({name,type}))}));
 const stage=['Prospecting and data foundations','Account prioritization','Data quality and enrichment','Routing and integrations','Engagement and data aggregation','Automation and SLA troubleshooting','Qualification systems','Forecast validation','Suppression and safety','End-to-end GTM system'];
@@ -22,7 +24,7 @@ export async function seedPractice(env){
    for(const ch of c.checks){if(!Object.hasOwn(ch,'expected'))continue;rubric.dimensions.push(dim('check-'+ch.key,ch.label??ch.key,ch.max??1,'Match the supplied facts and arithmetic.',typeof ch.expected==='number'?'numeric':'exact',ch.key,ch.expected,ch.tolerance))}
   }else{
    const [title,instruction,solution]=catalog.sql_tasks[n-1];brief.sqlSchema=schema;brief.sqlDataset={};fixtures.sql=[];
-   for(const raw of catalog.fixtures[n]){const rows=Object.fromEntries(schema.map((s,i)=>[s.name,raw[i]]));if(!Object.keys(brief.sqlDataset).length)brief.sqlDataset=rows;fixtures.sql.push({schema,rows,expected:await runIsolatedSQL({schema,rows,sql:solution})})}
+   for(const raw of catalog.fixtures[n]){const rows=Object.fromEntries(schema.map((s,i)=>[s.name,raw[i]]));if(!Object.keys(brief.sqlDataset).length)brief.sqlDataset=rows;fixtures.sql.push({schema,rows,expected:expectedRows(schema,rows,solution)})}
    rubric.dimensions=[dim('sql','Executable SQL',40,'Return the requested rows on two independent datasets.','sql','sql'),dim('workflow','Operational workflow',22,'Explain inputs, transformations, routing and execution evidence.','qualitative','workflow'),dim('safety','Data quality and safety',23,'Test failures, consent, idempotency and observability.','qualitative','safety')];
    if(c.lab?.correct_order){const keys=c.fields.filter(f=>f.key.startsWith('lab_rule_')).map(f=>f.key);fixtures.workflow={keys,rules:c.lab.rules,records:[...(c.lab.records??[]),...(c.lab.hidden??[])],default:c.lab.default,correctOrder:c.lab.correct_order};rubric.dimensions.push(dim('workflow-execution','Deterministic workflow output',15,'Produce correct action for every visible and hidden record.','workflow',keys[0]))}
   }

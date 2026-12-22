@@ -7,6 +7,7 @@
     "validate": "node scripts/validate-artifact.mjs",
     "test:v1": "node scripts/test-identity-foundation.mjs && node scripts/test-assessment-engine.mjs && node scripts/test-local-api.mjs && node scripts/test-learning.mjs && node scripts/test-talent.mjs && node scripts/test-company.mjs && node scripts/test-hiring.mjs && node scripts/test-competitions.mjs && node scripts/test-v1-integration.mjs",
     "dev:v1": "node scripts/local/server.mjs",
-    "test:v1:browser": "node scripts/test-v1-browser.mjs"
+    "test:v1:browser": "node scripts/test-v1-browser.mjs",
+    "test:v11": "node scripts/test-identity-foundation.mjs && node scripts/test-assessment-engine.mjs && node scripts/test-local-api.mjs && node scripts/test-learning.mjs && node scripts/test-talent.mjs && node scripts/test-company.mjs && node scripts/test-hiring.mjs && node scripts/test-competitions.mjs && node scripts/test-v1-integration.mjs && node scripts/test-v11-policy.mjs && node scripts/test-v11-lab.mjs && node scripts/test-v11-hackathons.mjs && node scripts/test-v11-ai.mjs && node scripts/test-v11-operations.mjs"
   }
 }

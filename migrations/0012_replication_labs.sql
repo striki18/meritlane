@@ -1,0 +1,3 @@
+CREATE TABLE replication_runs(id TEXT PRIMARY KEY,user_id TEXT NOT NULL REFERENCES users(id),lab_id TEXT NOT NULL,version INTEGER NOT NULL,stage TEXT NOT NULL CHECK(stage IN('replicate','modify','build')),artifact TEXT NOT NULL,output TEXT NOT NULL,score REAL NOT NULL CHECK(score BETWEEN 0 AND 10),evidence_hash TEXT NOT NULL,created_at INTEGER NOT NULL);
+CREATE TRIGGER replication_runs_no_update BEFORE UPDATE ON replication_runs BEGIN SELECT RAISE(ABORT,'immutable record'); END;
+CREATE TRIGGER replication_runs_no_delete BEFORE DELETE ON replication_runs BEGIN SELECT RAISE(ABORT,'immutable record'); END;

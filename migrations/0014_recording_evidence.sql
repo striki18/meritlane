@@ -1,0 +1,1 @@
+CREATE TABLE call_recordings(id TEXT PRIMARY KEY,call_id TEXT NOT NULL REFERENCES call_sessions(id),owner_id TEXT NOT NULL REFERENCES users(id),object_key TEXT NOT NULL UNIQUE,mime TEXT NOT NULL,bytes INTEGER NOT NULL,duration_seconds REAL NOT NULL,content_hash TEXT NOT NULL,consent_version TEXT NOT NULL,created_at INTEGER NOT NULL);
