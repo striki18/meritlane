@@ -6,13 +6,65 @@ const json=(data,status=200)=>new Response(JSON.stringify(data),{status,headers:
 const clock=()=>Date.now()/1000;
 const uid=()=>crypto.randomUUID().replace(/-/g,"");
 const norm=s=>String(s).toLowerCase().trim().replace(/\s+/g," ");
-const model=env=>env.NVIDIA_LLM_MODEL||DEFAULT_MODEL;
-function keyFor(request,env){return String(env.NVIDIA_API_KEY||request.headers.get("x-meritlane-key")||"").trim().slice(0,512)}
-function requireKey(key){if(!key)throw new APIError("The shared AI service is not connected yet. You can explore the sample scored report without a key; optional personal setup is in Advanced settings.",400)}
+const PROVIDERS=Object.freeze({
+ nvidia:{label:"NVIDIA",model:DEFAULT_MODEL,endpoint:"https://integrate.api.nvidia.com/v1/chat/completions"},
+ groq:{label:"Groq",model:"qwen/qwen3.8-27b",endpoint:"https://api.groq.com/openai/v1/chat/completions"},
+ gemini:{label:"Google Gemini",model:"gemini-helium",endpoint:"https://generativelanguage.googleapis.com/v1beta/openai/chat/completions"},
+ grok:{label:"Grok (xAI)",model:"grok-4.7",endpoint:"https://api.grok.com/v1/responses"}
+});
+const model=env=>env.MERITLANE_AI?.model||env.NVIDIA_LLM_MODEL||DEFAULT_MODEL;
+const provider=env=>env.MERITLANE_AI?.provider||"nvidia";
+const keyFor=(request,env)=>env.MERITLANE_AI?.key||"";
+const profile=env=>({provider:provider(env),model:model(env)});
+const profileId=p=>p.provider+":"+p.model;
+function requireKey(key){if(!key)throw new APIError("Live AI scoring needs an API connection. Your work is saved. Connect an API key in Settings.",400)}
+const BROWSER_COOKIE="__Host-meritlane-browser";
+const encode=new TextEncoder();
+const hex=bytes=>Array.from(bytes,x=>x.toString(16).padStart(2,"0")).join("");
+const digest=async x=>new Uint8Array(await crypto.subtle.digest("SHA-256",encode.encode(x)));
+const connectionPath=async token=>"browser-connection/"+hex(await digest("meritlane-credential-record-v1:"+token))+".json";
+const connectionCipher=async token=>crypto.subtle.importKey("raw",await digest("meritlane-credential-encryption-v1:"+token),{name:"AES-GCM"},false,["encrypt","decrypt"]);
+const b64=bytes=>btoa(String.fromCharCode(...bytes));
+const unb64=value=>Uint8Array.from(atob(value),x=>x.charCodeAt(0));
+const connectionAAD=(p,m)=>encode.encode("meritlane-connection-v1:"+p+":"+m);
+async function personalConnection(env){
+ const path=await connectionPath(env.MERITLANE_BROWSER_TOKEN),obj=await env.BUCKET.get(path);
+ if(!obj)return null;
+ try{
+  const rec=await obj.json(),p=PROVIDERS[rec.provider];if(!Object.hasOwn(PROVIDERS,rec.provider)||!p||typeof rec.model!=="string")throw Error();
+  const decoded=await crypto.subtle.decrypt({name:"AES-GCM",iv:unb64(rec.iv),additionalData:connectionAAD(rec.provider,rec.model)},await connectionCipher(env.MERITLANE_BROWSER_TOKEN),unb64(rec.ciphertext));
+  return {provider:rec.provider,model:rec.model,key:new TextDecoder().decode(decoded),source:"personal"};
+ }catch{throw new APIError("The saved API connection is unreadable. Disconnect it in Settings and connect another key.",409)}
+}
+async function resolveConnection(request,env){
+ const personal=await personalConnection(env);if(personal)return personal;
+ if(env.NVIDIA_API_KEY)return {provider:"nvidia",model:env.NVIDIA_LLM_MODEL||DEFAULT_MODEL,key:String(env.NVIDIA_API_KEY).trim(),source:"server"};
+ // Compatibility with already-open older clients; new pages send no credential header.
+ const legacy=String(request.headers.get("x-meritlane-key")||"").trim().slice(0,512);
+ return legacy?{provider:"nvidia",model:env.NVIDIA_LLM_MODEL||DEFAULT_MODEL,key:legacy,source:"legacy"}:null;
+}
+async function saveConnection(env,data){
+ const p=String(data.provider||""),key=String(data.api_key||"").trim();
+ if(!Object.hasOwn(PROVIDERS,p))throw new APIError("Choose a supported API provider.");
+ if(key.length<6||key.length>512||/\s|[\x00-\x1f\x7f]/.test(key))throw new APIError("Enter a valid API key.");
+ const selected={provider:p,model:PROVIDERS[p].model,key,source:"personal"};
+ const scoped=Object.assign(Object.create(env),{MERITLANE_AI:selected});
+ const verified=await llm(key,scoped,[{role:"user",content:"Reply only with READY."}],64,0.1);
+ if(!/\bREADY\b/i.test(verified))throw new APIError("The API returned an unexpected verification response. Retry connecting.",502);
+ const iv=crypto.getRandomValues(new Uint8Array(12)),ciphertext=await crypto.subtle.encrypt({name:"AES-GCM",iv,additionalData:connectionAAD(p,selected.model)},await connectionCipher(env.MERITLANE_BROWSER_TOKEN),encode.encode(key));
+ await env.BUCKET.put(await connectionPath(env.MERITLANE_BROWSER_TOKEN),JSON.stringify({provider:p,model:selected.model,iv:b64(iv),ciphertext:b64(new Uint8Array(ciphertext)),created:Date.now()}),{httpMetadata:{contentType:"application/json"}});
+ return serviceStatus(null,scoped);
+}
+async function browserContext(request,env){
+ const prior=request.headers.get("cookie")?.split(";").map(x=>x.trim()).find(x=>x.startsWith(BROWSER_COOKIE+"="))?.slice(BROWSER_COOKIE.length+1);
+ const token=/^[a-f0-9]{64}$/.test(prior||"")?prior:hex(crypto.getRandomValues(new Uint8Array(32)));
+ const identity=request.headers.get("oai-authenticated-user-id")||"guest:"+hex(await digest("meritlane-workspace-v1:"+token));
+ return {scoped:Object.assign(Object.create(env),{MERITLANE_BROWSER_TOKEN:token,MERITLANE_MODEL_USER:identity}),token,renew:token!==prior||["/","/Meritlane.html","/api/status"].includes(new URL(request.url).pathname)};
+}
 const quotaLimit=(raw,fallback,max)=>{const n=Number(raw);return Number.isInteger(n)&&n>0?Math.min(n,max):fallback};
 function serviceLimits(env){return {daily:quotaLimit(env.NVIDIA_DAILY_REQUEST_LIMIT,150,1500),perUser:quotaLimit(env.NVIDIA_USER_DAILY_REQUEST_LIMIT,40,150)}}
 async function reserveModelCall(env){
- if(!env.MERITLANE_MODEL_USER||!env.BUCKET)throw new APIError("Shared AI service is unavailable. Sign in and retry.",503);
+ if(!env.MERITLANE_MODEL_USER||!env.BUCKET)throw new APIError("Shared AI service is unavailable. Refresh and retry.",503);
  const date=new Date().toISOString().slice(0,10),path="ai-usage/"+date+".json",limits=serviceLimits(env);
  const user=Array.from(new Uint8Array(await crypto.subtle.digest("SHA-256",new TextEncoder().encode(env.MERITLANE_MODEL_USER))),x=>x.toString(16).padStart(2,"0")).join("");
  for(let i=0;i<6;i++){
@@ -25,18 +77,24 @@ async function reserveModelCall(env){
  }
  throw new APIError("The AI service is busy. Retry shortly.",503);
 }
-function serviceStatus(request,env){return {configured:!!keyFor(request,env),serverConfigured:!!env.NVIDIA_API_KEY,model:model(env),speechMode:"browser",asr:"Browser speech recognition",tts:"Browser speech synthesis",limits:env.NVIDIA_API_KEY?serviceLimits(env):null}}
+function serviceStatus(request,env){const ai=env.MERITLANE_AI;return {configured:!!ai?.key,serverConfigured:ai?.source==="server",source:ai?.source||null,provider:ai?.provider||null,providerLabel:ai?PROVIDERS[ai.provider]?.label:null,model:ai?.model||null,speechMode:"browser",asr:"Browser speech recognition",tts:"Browser speech synthesis",limits:ai?.source==="server"?serviceLimits(env):null,workspaceReady:true}}
 async function llm(key,env,messages,max_tokens=350,temperature=.5){
  requireKey(key);
- if(env.NVIDIA_API_KEY)await reserveModelCall(env);
+ if(env.MERITLANE_AI?.source==="server")await reserveModelCall(env);
+ const p=provider(env),config=PROVIDERS[p];
+ let payload={model:model(env),messages,max_tokens,temperature,stream:false};
+ if(p==="nvidia")payload.chat_template_kwargs={enable_thinking:false};
+ if(p==="groq"){delete payload.max_tokens;payload.max_completion_tokens=max_tokens;payload.reasoning_effort="none"}
+ if(p==="gemini"){payload.reasoning_effort="minimal"}
+ if(p==="grok"){payload={model:model(env),input:messages,max_output_tokens:Math.max(max_tokens,512),reasoning:{effort:"low"},store:false}}
  let res;
- try {
-  res=await fetch("https://integrate.api.nvidia.com/v1/chat/completions",{method:"POST",headers:{"Authorization":"Bearer "+key,"Content-Type":"application/json","Accept":"application/json"},body:JSON.stringify({model:model(env),messages,max_tokens,temperature,stream:false,chat_template_kwargs:{enable_thinking:false}}),signal:AbortSignal.timeout(85000)});
- }catch{throw new APIError("NVIDIA could not be reached. Please retry.",502)}
- if(!res.ok)throw new APIError("NVIDIA returned HTTP "+res.status+". Check key, model availability, and rate limits.",res.status===429?429:res.status===401||res.status===403?400:502);
- let data;try{data=await res.json()}catch{throw new APIError("Invalid NVIDIA response.",502)}
- const content=data?.choices?.[0]?.message?.content;
- if(typeof content!=="string"||!content.trim())throw new APIError("NVIDIA returned no usable response.",502);
+ try{
+  res=await fetch(config.endpoint,{method:"POST",headers:{"Authorization":"Bearer "+key,"Content-Type":"application/json","Accept":"application/json"},body:JSON.stringify(payload),signal:AbortSignal.timeout(85000)});
+ }catch{throw new APIError("The AI provider could not be reached. Please retry.",502)}
+ if(!res.ok)throw new APIError("The AI provider returned HTTP "+res.status+". Check available credits, rate limits and connection in Settings. Your work is saved.",res.status===429?429:res.status===401||res.status===403?400:502);
+ let data;try{data=await res.json()}catch{throw new APIError("Invalid AI provider response.",502)}
+ const content=p==="grok"?data?.output?.flatMap(x=>x.type==="message"?x.content||[]:[]).filter(x=>x.type==="output_text").map(x=>x.text).join("\n"):data?.choices?.[0]?.message?.content;
+ if(typeof content!=="string"||!content.trim())throw new APIError("The AI provider returned no usable response. Retry scoring.",502);
  return content.replace(/<think>[\s\S]*?<\/think>/g,"").trim();
 }
 async function buyer(key,env,campaign,transcript,prospect,prep={},tip="",assessment=null){
@@ -430,7 +488,7 @@ function gameAnswers(c,raw,required=false){
 function gameList(state){return Object.values(state.games||{}).sort((a,b)=>b.created-a.created)}
 function gameJSON(raw){
  try{const a=JSON.parse(raw.slice(raw.indexOf("{"),raw.lastIndexOf("}")+1));if(a&&typeof a==="object"&&!Array.isArray(a))return a}catch{}
- throw new APIError("The NVIDIA model returned an invalid result. Your submitted work is saved; retry scoring.",502)
+ throw new APIError("The AI model returned an invalid result. Your submitted work is saved; retry scoring.",502)
 }
 async function gameOpponent(key,env,c){
  const keys=[...c.records.map(r=>"q_"+r.id),...c.replies.map(r=>"r_"+r.id),...c.math.map((_,i)=>"m_"+i),"email","response","handoff"];
@@ -471,7 +529,7 @@ async function gameScore(key,env,c,human,ai){
  const h=[...gameObjective(c,human),...graded[flip?"B":"A"]],a=[...gameObjective(c,ai),...graded[flip?"A":"B"]];
  const overall=rs=>rounded(rs.reduce((n,r)=>n+r.score,0)/rs.length);
  const H=overall(h),A=overall(a);
- return {human:{score:H,metrics:h},ai:{score:A,metrics:a},winner:H>A?"human":H<A?"ai":"tie",model:model(env),version:"outbound-duel-1",scored_at:Date.now()};
+ return {human:{score:H,metrics:h},ai:{score:A,metrics:a},winner:H>A?"human":H<A?"ai":"tie",model:model(env),provider:provider(env),version:"outbound-duel-1",scored_at:Date.now()};
 }
 async function runGameAction(env,path,state,record,data,key){
  state.games??={};const now=clock();
@@ -509,6 +567,9 @@ async function runGameAction(env,path,state,record,data,key){
  if(g.result)return {game:g,case:publicGame(c)};
  requireKey(key);
  if(g.inflight_until>now)throw new APIError("The match is being evaluated. Refresh in a moment.",409);
+ const selected=profile(env);
+ if(g.ai_profile&&profileId(g.ai_profile)!==profileId(selected))throw new APIError("This submitted match uses "+g.ai_profile.model+". Use that model to finish. Your work is saved.",409);
+ g.ai_profile??=selected;
  if(g.status==="draft"){
   g.human=gameAnswers(c,now<=g.deadline?data.answers:g.human,now<=g.deadline);
   g.human_seconds=Math.max(0,Math.min(g.daily?.duration||GAME_DURATION,now-g.created));
@@ -538,7 +599,7 @@ function proofDraft(state,type,id,includeArtifact){
   if(includeArtifact&&!dailyArtifactsAllowed(g))throw new APIError("Publish the score-only card during the active round. Full work can be shared after all ranked timers close.");
   const r=g.result,c=matchCase(g);
   const daily=g.daily,role=daily?DAILY_ROLES[daily.role].label:"SDR";
-  const obj={type,title:g.title,score:r.human.score,opponent:r.ai.score,winner:r.winner,model:r.model,benchmark:r.version,role,round:daily?.period,ranked:daily?!!g.ranked:undefined,metrics:r.human.metrics.map((x,i)=>({label:x.label,score:x.score,opponent:r.ai.metrics[i].score,method:x.type})),date:r.scored_at,description:daily?(g.ranked?"Ranked ":"Unranked practice ")+role+" work sample for "+daily.period+". Same fictional brief and fixed AI benchmark for every participant; objective checks and independent evidence-linked AI evaluation. Not an employment certification.":"Head-to-head outbound simulation. Both sides received the same fictional inputs, with deterministic checks and a blinded AI rubric. Not an employment certification."};
+  const obj={type,title:g.title,score:r.human.score,opponent:r.ai.score,winner:r.winner,model:r.model,benchmark:r.version,role,round:daily?.period,ranked:daily?!!g.ranked:undefined,metrics:r.human.metrics.map((x,i)=>({label:x.label,score:x.score,opponent:r.ai.metrics[i].score,method:x.type})),date:r.scored_at,description:daily?(g.ranked?"Ranked ":"Unranked practice ")+role+" work sample for "+daily.period+". Same fictional brief and fixed AI benchmark per opponent model; objective checks and independent evidence-linked AI evaluation. Not an employment certification.":"Head-to-head outbound simulation. Both sides received the same fictional inputs, with deterministic checks and a blinded AI rubric. Not an employment certification."};
   if(includeArtifact)obj.artifact=c.build?{sql:cap(g.human.sql),writing:c.build.fields.map(f=>({deliverable:f.label,text:cap(g.human[f.key])})),rules:[1,2,3,4].map(i=>c.build.lab.rules.find(r=>r.id===g.human["lab_rule_"+i])?.label||"Not assigned")}: {writing:daily?c.written.map(([k,label])=>({deliverable:label,text:cap(g.human[k])})):undefined,email:daily?undefined:cap(g.human.email),response:daily?undefined:cap(g.human.response),handoff:daily?undefined:cap(g.human.handoff),queue:c.records.map(x=>({id:x.id,record:x.account,action:(c.actions||GAME_ACTIONS).find(([k])=>k===g.human["q_"+x.id])?.[1]||"Not assigned"}))};
   if(obj.artifact)for(const key of Object.keys(obj.artifact))if(obj.artifact[key]===undefined)delete obj.artifact[key];
   return obj;
@@ -649,15 +710,12 @@ async function handler(request,env){
  if(path==="/favicon.ico")return new Response(null,{status:204});
  if(!path.startsWith("/api/"))throw new APIError("Not found.",404);
  if(request.method==="GET"&&path==="/api/practice/catalog")return json(PUBLIC_CATALOG);
- if(request.method==="GET"&&path==="/api/status")return json(serviceStatus(request,env));
- const user=request.headers.get("oai-authenticated-user-id");
+ const user=env.MERITLANE_MODEL_USER;
  if(request.method==="GET"&&path==="/api/feed")return json(socialFeed(user?(await readState(env,user)).state:null,await readHiring(env),user));
  if(request.method==="GET"&&path==="/api/game/daily")return json(await dailyView(env,user));
  if(request.method==="GET"&&path==="/api/game/catalog")return json({cases:GAME_CASES.map(g=>({id:g.id,title:g.title,brief:g.brief,duration_minutes:GAME_DURATION/60}))});
  if(request.method==="GET"&&path==="/api/market"){const {state}=await readMarket(env);return json(marketplaceView(state,user))}
- if(!user)throw new APIError("Sign in to your private Meritlane workplace to use assessments.",401);
- env=Object.assign(Object.create(env),{MERITLANE_MODEL_USER:user});
- const key=keyFor(request,env);
+ if(request.method==="GET"&&path==="/api/status"){try{env.MERITLANE_AI=await resolveConnection(request,env);return json(serviceStatus(request,env))}catch(e){if(e instanceof APIError&&e.status===409)return json({...serviceStatus(request,env),error:e.message});throw e}}
  if(request.method==="GET"){
   if(path==="/api/status")return json(serviceStatus(request,env));
   if(path==="/api/practice/catalog")return json(PUBLIC_CATALOG);
@@ -680,7 +738,12 @@ async function handler(request,env){
  let data;try{data=JSON.parse(text)}catch{throw new APIError("Invalid request.")}if(!data||typeof data!=="object"||Array.isArray(data))throw new APIError("Invalid request.");
  if(path==="/api/feed/publish"||path==="/api/feed/retract")return json(await hiringAction(env,path,user,data));
  if(path.startsWith("/api/market/"))return json(await marketAction(env,path,data,user));
- if(path==="/api/key/check"){if(env.NVIDIA_API_KEY)return json({configured:true,source:"server",model:model(env)});await llm(key,env,[{role:"user",content:"Reply only with READY."}],32,0.1);return json({configured:true,model:model(env)})}
+ if(path==="/api/connection/connect")return json(await saveConnection(env,data));
+ if(path==="/api/connection/disconnect"){await env.BUCKET.delete(await connectionPath(env.MERITLANE_BROWSER_TOKEN));env.MERITLANE_AI=await resolveConnection(request,env);return json(serviceStatus(request,env))}
+ const usesAI=path==="/api/key/check"||path==="/api/game/finish"||path==="/api/practice/submit"||["/api/calls/start","/api/calls/turn","/api/calls/end"].includes(path);
+ if(usesAI)env.MERITLANE_AI=await resolveConnection(request,env);
+ const key=keyFor(request,env);
+ if(path==="/api/key/check"){if(env.MERITLANE_AI?.source==="server")return json(serviceStatus(request,env));await llm(key,env,[{role:"user",content:"Reply only with READY."}],32,0.1);return json(serviceStatus(request,env))}
  const record=await readState(env,user),state=record.state;
  if(path.startsWith("/api/game/"))return json(await runGameAction(env,path,state,record,data,key));
  if(path.startsWith("/api/share/"))return json(await shareAction(env,path,record,state,data));
@@ -768,4 +831,14 @@ async function handler(request,env){
  await storeState(env,record);
  return json(result);
 }
-export default {async fetch(request,env){try{return await handler(request,env)}catch(e){if(e instanceof APIError)return json({error:e.message},e.status);return json({error:"Hosted backend failure. Please refresh and retry."},500)}}};
+export default {async fetch(request,env){
+ const path=new URL(request.url).pathname,workspace=path==="/"||path==="/Meritlane.html"||path.startsWith("/api/");
+ let ctx,response;
+ try{if(workspace)ctx=await browserContext(request,env);response=await handler(request,ctx?.scoped||env)}
+ catch(e){response=e instanceof APIError?json({error:e.message},e.status):json({error:"Hosted backend failure. Please refresh and retry."},500)}
+ if(ctx?.renew){
+  const headers=new Headers(response.headers);headers.append("Set-Cookie",BROWSER_COOKIE+"="+ctx.token+"; Path=/; Secure; HttpOnly; SameSite=Lax; Max-Age=31536000");
+  response=new Response(response.body,{status:response.status,headers});
+ }
+ return response;
+}};

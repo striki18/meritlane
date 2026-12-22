@@ -14,7 +14,7 @@ async function api(path,data,user='owner',key=''){
  const json=await res.json();return {status:res.status,data:json};
 }
 const ok=r=>{assert.equal(r.status,200,JSON.stringify(r.data));return r.data};
-assert.equal((await worker.fetch(new Request('https://meritlane.example/api/practice'),env)).status,401);
+assert.equal((await worker.fetch(new Request('https://meritlane.example/api/practice'),env)).status,200);
 assert.equal(ok(await api('status')).configured,false);
 let cat=ok(await api('practice/catalog'));
 assert.equal(cat.tracks.length,6);assert.equal(Object.keys(cat.challenges).length,62);
@@ -109,7 +109,7 @@ console.log('PASS: marketplace post, join, duplicate prevention, private lead ev
 // or expired results, no invented public listings, no other user's records.
 let f=ok(await api("feed",undefined,""));assert.equal(f.posts.length,0);assert.equal(f.limit,5);assert.equal(f.window_days,14);assert.equal(f.live_connection,false);
 const postFixture={action:"save",url:"https://www.linkedin.com/posts/fixture_hiring-sdr-activity-1111111111111111111-example?trk=foo",author:"Test-only fixture",headline:"Fixture Recruiter",company:"Fixture Co",title:"SDR",brief:"Test fixture hiring announcement",posted_at:Date.now()-3600000,precision:"time",track:"sdr",india:"yes",mode:"hybrid",location:"Bengaluru, India",reviewed:true};
-assert.equal((await api("feed/post",postFixture,"")).status,401);
+assert.equal((await api("feed/post",postFixture,"")).status,200);
 for(const bad of ["https://www.linkedin.com/in/fixture", "https://www.linkedin.com/jobs/view/123", "https://linkedin.com.evil.org/posts/fixture-hiring-activity-123","https://example.org/posts/abc-activity-123"])assert.equal((await api("feed/post",{...postFixture,url:bad},"owner")).status,400);
 assert.equal((await api("feed/post",{...postFixture,posted_at:Date.now()-15*86400000},"owner")).status,400);
 assert.equal((await api("feed/post",{...postFixture,posted_at:Date.now()+86400000},"owner")).status,400);
@@ -128,7 +128,7 @@ assert.equal(trials.apollo.status,"active");assert.equal(ok(await api("tools/tri
 assert.equal((await api("tools/trials",{id:"apollo",action:"cancel",confirmed:false},"owner")).status,400);
 assert.equal(ok(await api("tools/trials",{id:"apollo",action:"cancel",confirmed:true},"owner")).trials.apollo.status,"cancelled");
 assert.equal(ok(await api("tools/trials",{id:"apollo",action:"remove"},"owner")).trials.apollo,undefined);
-assert.equal((await api("tools/trials",tdata,"")).status,401);
+assert.equal((await api("tools/trials",tdata,"")).status,200);
 assert.equal(cat.challenges['sdr-1'].segment_label,undefined);assert.equal(cat.challenges['sdr-6'].segment,undefined);
 const {Script}=await import("node:vm");const htmlSource=readFileSync(new URL('../src/index.html',import.meta.url),'utf8');new Script(htmlSource.split('<script>')[1].split('</script>')[0]);
 assert.ok(htmlSource.includes("See original post")&&htmlSource.includes("Tools in trial")&&htmlSource.includes("metric10(x.points,x.max)"));
@@ -205,7 +205,7 @@ console.log("PASS: 62 unique operational workbenches, 52 independently validated
 // Human vs AI: genuine generation path and blinded judge mocked only at the NVIDIA boundary.
 const duelUser="duelist",gameSource=JSON.parse(readFileSync(new URL("../src/game-data.json",import.meta.url),"utf8"));
 const gcat=ok(await api("game/catalog",undefined,""));assert.equal(gcat.cases.length,3);assert.ok(gcat.cases.every(c=>!c.records&&!c.math));
-assert.equal((await api("game/start",{case_id:"rfq-sprint"},"")).status,401);
+assert.equal((await api("game/start",{case_id:"rfq-sprint"},"")).status,200);
 let started=ok(await api("game/start",{case_id:"rfq-sprint"},duelUser)),g=started.game,gc=started.case;
 assert.equal(g.deadline-g.created,900);assert.equal(gc.records.length,8);assert.equal(gc.replies.length,4);assert.ok(gc.records.every(r=>r.expected===undefined));assert.ok(gc.math.every(m=>m.expected===undefined));
 assert.equal((await api("game/match?id="+g.id,undefined,"outsider")).status,404);
@@ -283,7 +283,7 @@ await api("practice/delete",{id:gtmProof.id},labUser);assert.equal((await worker
 // Native universal Feed: genuine publisher attestation, public original post,
 // bounded feed, no workspace identifiers, owner-only retraction.
 const hiringUser="recruiter-fixture",hiring={author:"Test-only recruiter",headline:"Talent acquisition fixture",company:"Fictional fixture",title:"SDR",track:"sdr",india:"yes",mode:"remote",location:"India",brief:"Test-only announcement for an SDR fixture role.",apply_url:"https://example.com/apply",attest:true};
-assert.equal((await api("feed/publish",hiring,"")).status,401);
+assert.equal((await api("feed/publish",{...hiring,attest:false},"")).status,400);
 assert.equal((await api("feed/publish",{...hiring,attest:false},hiringUser)).status,400);
 assert.equal((await api("feed/publish",{...hiring,apply_url:"javascript:alert(1)"},hiringUser)).status,400);
 const hf=ok(await api("feed/publish",hiring,hiringUser)),hp=hf.mine[0];
@@ -339,7 +339,7 @@ assert.equal((await api("calls/turn",{id:ac.id,recognized_text:"Should not send"
 const bc=ok(await begin(qB,"quota-b")).call;
 assert.equal((await api("calls/turn",{id:bc.id,recognized_text:"Global cap reached"}, "quota-b")).status,429);
 assert.equal(mockCalls,beforeQuotaMock+3);
-assert.equal((await api("calls/start",{practice_id:qA.id,persona_id:qA.persona,consent:true},"")).status,401);
+assert.equal((await api("calls/start",{practice_id:qA.id,persona_id:qA.persona,consent:true},"")).status,404);
 execFront('status={serverConfigured:true,configured:true,limits:{perUser:2,daily:3}};page="settings";render()');
 assert.ok(elements.get("main").innerHTML.includes("No personal key is needed")&&!elements.get("main").innerHTML.includes('id="key"'));
 console.log("PASS: server-derived 1200x627 PNG, public OG image, image download, revocation, shared server key precedence, authenticated per-user and global model quotas, hidden personal key form.");
@@ -360,7 +360,7 @@ for(let i=0;i<14;i++){Date.now=()=>day0+i*86400000;const v=ok(await api("game/da
 assert.ok(Object.values(seen).every(s=>s.size===14));
 Date.now=()=>day0;
 const startDaily=(role,user,ranked=true)=>api("game/daily/start",{role,period:dRound(publicDaily,role).period,ranked},user);
-assert.equal((await startDaily("sdr","",true)).status,401);
+assert.equal((await startDaily("sdr","",true)).status,200);
 assert.equal((await api("game/daily/start",{role:"sdr",period:"2026-12-21",ranked:true},"day-a")).status,409);
 assert.equal((await startDaily("sdr","day-a",false)).status,409);
 const da=ok(await startDaily("sdr","day-a")),dbb=ok(await startDaily("sdr","day-b"));
@@ -456,3 +456,68 @@ execFront('gameMatch=dailyGameFixture;gameCaseData=dailyCaseFixture;page="gameRo
 execFront('gameMatch=weeklyFixture;gameCaseData=weeklyCaseFixture;page="gameRoom";render()');assert.ok(elements.get("main").innerHTML.includes("SQL workbench")&&elements.get("main").innerHTML.includes("Run workflow"));
 execFront('gameMatch=dailyResultFixture;gameCaseData=dailyCaseFixture;page="gameResult";render()');assert.ok(elements.get("main").innerHTML.includes("Join anonymously")&&elements.get("main").innerHTML.includes("Head-to-head scorecard"));
 console.log("PASS: 14 rotating sectors, UTC daily/weekly rounds, stable cases and shared real-model benchmark (mocked NVIDIA), independent scoring, role-specific AE/GTM labs, SQL and rule execution, one ranked attempt/tombstone, unranked replay, anonymous opt-in ranking and revoke, artifact embargo, daily card and UI routing.");
+
+// Guest workspaces use only a persistent HTTP-only browser cookie. Provider
+// requests are mocked, but the encryption, R2 persistence and authorization are real.
+delete env.NVIDIA_API_KEY;
+const providerCases={
+ nvidia:{endpoint:"https://integrate.api.nvidia.com/v1/chat/completions",model:"nvidia/nemotron-3.5-lightning-30b-a3b"},
+ groq:{endpoint:"https://api.groq.com/openai/v1/chat/completions",model:"qwen/qwen3.8-27b"},
+ gemini:{endpoint:"https://generativelanguage.googleapis.com/v1beta/openai/chat/completions",model:"gemini-helium"},
+ grok:{endpoint:"https://api.grok.com/v1/responses",model:"grok-4.7"}
+};
+function guestClient(){
+ let cookie="",issued="";
+ return {get cookie(){return cookie},get issued(){return issued},async get(path,data){
+  const response=await worker.fetch(new Request("https://meritlane.example/api/"+path,{method:data===undefined?"GET":"POST",headers:{"content-type":"application/json",...(cookie?{cookie}:{})},body:data===undefined?undefined:JSON.stringify(data)}),env);
+  const set=response.headers.get("set-cookie");if(set){issued=set;cookie=set.split(";")[0]}
+  return {status:response.status,data:await response.json()};
+ }};
+}
+const guestA=guestClient(),guestB=guestClient();
+assert.equal(ok(await guestA.get("status")).configured,false);
+assert.match(guestA.issued,/__Host-meritlane-browser=[a-f0-9]{64}; Path=\/; Secure; HttpOnly; SameSite=Lax; Max-Age=31536000/);
+assert.equal(ok(await guestB.get("status")).configured,false);assert.notEqual(guestA.cookie,guestB.cookie);
+const guestWork=ok(await guestA.get("practice/start",{challenge:"sdr-1",sandbox:true,persona:first.personas[0].id})).attempt;
+assert.ok(ok(await guestA.get("practice")).attempts.some(a=>a.id===guestWork.id));
+assert.equal(ok(await guestB.get("practice")).attempts.length,0);
+assert.equal((await guestB.get("practice/save",{id:guestWork.id,answers:{}})).status,404);
+let expectedProvider,guestProviderCalls=0;
+globalThis.fetch=async(url,opts)=>{
+ const spec=providerCases[expectedProvider],b=JSON.parse(opts.body);
+ assert.equal(url,spec.endpoint);assert.equal(b.model,spec.model);
+ const auth=opts.headers.Authorization;
+ if(auth==="Bearer invalid-secret-key")return new Response("",{status:401});
+ assert.equal(auth,"Bearer guest-test-key-"+expectedProvider);guestProviderCalls++;
+ const messages=b.input||b.messages;
+ const content=messages.at(-1).content==="Reply only with READY."?"READY":"Fictional buyer: we have a vendor already.";
+ if(expectedProvider==="groq")assert.equal(b.reasoning_effort,"none");
+ if(expectedProvider==="gemini")assert.equal(b.reasoning_effort,"minimal");
+ if(expectedProvider==="grok"){assert.equal(b.store,false);return Response.json({output:[{type:"message",content:[{type:"output_text",text:content}]}]})}
+ return Response.json({choices:[{message:{content}}]});
+};
+for(const p of Object.keys(providerCases)){
+ expectedProvider=p;
+ const secret="guest-test-key-"+p,connected=ok(await guestA.get("connection/connect",{provider:p,api_key:secret}));
+ assert.equal(connected.configured,true);assert.equal(connected.source,"personal");assert.equal(connected.provider,p);
+ assert.ok(!JSON.stringify(connected).includes(secret));
+ const persisted=ok(await guestA.get("status"));assert.equal(persisted.model,providerCases[p].model);
+ assert.equal(ok(await guestB.get("status")).configured,false);
+ const stored=[...rows.entries()].filter(([k])=>k.startsWith("browser-connection/"));assert.equal(stored.length,1);
+ assert.ok(!JSON.stringify(stored).includes(secret));assert.ok(!JSON.stringify(stored).includes(guestA.cookie.split("=")[1]));
+ assert.ok(JSON.parse(stored[0][1].body).ciphertext);
+ assert.equal((await guestA.get("connection/connect",{provider:p,api_key:"invalid-secret-key"})).status,400);
+ assert.equal(ok(await guestA.get("status")).provider,p);
+}
+expectedProvider="grok";
+const guestCall=ok(await guestA.get("calls/start",{practice_id:guestWork.id,persona_id:guestWork.assigned[0],consent:true})).call;
+assert.equal(guestCall.transcript[0].text,"Fictional buyer: we have a vendor already.");
+assert.equal(guestProviderCalls,5);
+assert.equal(ok(await guestA.get("connection/disconnect",{})).configured,false);
+assert.equal([...rows.keys()].filter(k=>k.startsWith("browser-connection/")).length,0);
+assert.ok(!htmlSource.includes("/signin-with-chatgpt"));
+execFront('status={configured:true,source:"personal",provider:"groq",providerLabel:"Groq",model:"qwen/qwen3.8-27b"};page="settings";render()');
+assert.ok(elements.get("main").innerHTML.includes("Saved securely in this browser")&&!elements.get("main").innerHTML.includes('id="key"'));
+execFront('status={configured:false};page="settings";render()');
+assert.ok(elements.get("main").innerHTML.includes('id="key"')&&elements.get("main").innerHTML.includes("Free promotional credits are not guaranteed"));
+console.log("PASS: no-login guest cookies and isolation, persistent encrypted API connection, all four mocked provider adapters, failed replacement retains key, calls use the stored key, disconnect, no sign-in links or repeated key forms.");

@@ -184,25 +184,25 @@ async function dailyScore(key,env,c,answers){
  const qual=rubric.map(r=>{const x=map.get(r.id),src=r.keys.map(k=>answers[k]||"").join("\n");if(!x||!Number.isInteger(x.score)||x.score<0||x.score>10||typeof x.feedback!=="string"||!x.feedback.trim()||typeof x.evidence!=="string"||x.evidence.length>350||(x.score>0&&(!x.evidence.trim()||!norm(src).includes(norm(x.evidence)))))throw new APIError("Unsupported AI score. No result fabricated; retry.",502);return {id:r.id,label:r.label,score:x.score,evidence:x.evidence,feedback:x.feedback.slice(0,600),type:"AI"}});
  const metrics=[...await dailyObjective(env,c,answers),...qual],score=rounded(metrics.reduce((n,m)=>n+m.score,0)/metrics.length);return {score,metrics};
 }
-const dailyBenchmarkPath=r=>"daily-benchmark/"+r.version+"/"+r.rid+".json";
+const dailyBenchmarkPath=(r,p)=>"daily-benchmark/"+r.version+"/"+r.rid+(p.provider==="nvidia"&&p.model===DEFAULT_MODEL?"":"/"+encodeURIComponent(profileId(p)))+".json";
 async function getDailyBenchmark(key,env,r,c){
- const path=dailyBenchmarkPath(r),existing=await env.BUCKET.get(path),old=existing?await existing.json():null,now=Date.now();
+ const path=dailyBenchmarkPath(r,profile(env)),existing=await env.BUCKET.get(path),old=existing?await existing.json():null,now=Date.now();
  if(old?.status==="ready")return old;
  if(old?.status==="generating"&&old.expires>now)throw new APIError("The shared AI benchmark is being prepared. Your submitted work is saved. Retry in a moment.",409);
  const lease={status:"generating",nonce:uid(),expires:now+250000},put=await env.BUCKET.put(path,JSON.stringify(lease),{onlyIf:existing?{etagMatches:existing.etag}:{etagDoesNotMatch:"*"}});
  if(!put)throw new APIError("The shared AI benchmark is being prepared. Retry shortly.",409);
  try{
   const start=Date.now(),answers=await dailyOpponent(key,env,c),seconds=(Date.now()-start)/1000,scored=await dailyScore(key,env,c,answers);
-  const benchmark={status:"ready",answers,scored,seconds,model:model(env),version:DAILY_VERSION,created:Date.now()};
+  const benchmark={status:"ready",answers,scored,seconds,model:model(env),provider:provider(env),version:DAILY_VERSION,created:Date.now()};
   const saved=await env.BUCKET.put(path,JSON.stringify(benchmark),{onlyIf:{etagMatches:put.etag}});if(!saved)throw new APIError("Benchmark reservation expired. Retry.",409);return benchmark;
  }catch(e){await env.BUCKET.put(path,JSON.stringify({status:"retry",expires:0}),{onlyIf:{etagMatches:put.etag}}).catch(()=>{});throw e}
 }
 async function dailyResult(key,env,c,g){
  const baseline=await getDailyBenchmark(key,env,c.daily,c);
- const scoped=Object.assign(Object.create(env),{NVIDIA_LLM_MODEL:baseline.model});
- const human=await dailyScore(key,scoped,c,g.human),ai=baseline.scored;
+ if(baseline.model!==model(env)||(baseline.provider||"nvidia")!==provider(env))throw new APIError("This benchmark uses a different model. Retry with its original connection.",409);
+ const human=await dailyScore(key,env,c,g.human),ai=baseline.scored;
  g.ai=baseline.answers;g.ai_seconds=baseline.seconds;
- return {human,ai,winner:human.score>ai.score?"human":human.score<ai.score?"ai":"tie",model:baseline.model,version:DAILY_VERSION,scored_at:Date.now(),shared_benchmark:true};
+ return {human,ai,winner:human.score>ai.score?"human":human.score<ai.score?"ai":"tie",model:baseline.model,provider:baseline.provider||"nvidia",version:DAILY_VERSION,scored_at:Date.now(),shared_benchmark:true};
 }
 const boardPath=r=>"daily-board/"+r.version+"/"+r.rid+".json";
 async function readDailyBoard(env,r){
@@ -211,7 +211,12 @@ async function readDailyBoard(env,r){
 }
 function boardPublic(state){
  const entries=Object.values(state.rows||{}).sort((a,b)=>b.score-a.score||a.scored_at-b.scored_at||a.alias.localeCompare(b.alias));
- let last=null,rank=0;return {count:entries.length,rows:entries.slice(0,50).map((x,i)=>{if(x.score!==last){rank=i+1;last=x.score}return {rank,alias:x.alias,score:x.score,ai_score:x.ai_score,winner:x.winner}})};
+ const brackets=new Map(),rows=entries.map(x=>{
+  const p={provider:x.provider||"nvidia",model:x.model||DEFAULT_MODEL},id=profileId(p),group=brackets.get(id)||{count:0,last:null,rank:0};group.count++;
+  if(x.score!==group.last){group.rank=group.count;group.last=x.score}brackets.set(id,group);
+  return {rank:group.rank,alias:x.alias,score:x.score,ai_score:x.ai_score,winner:x.winner,...p};
+ });
+ return {count:entries.length,rows:rows.sort((a,b)=>profileId(a).localeCompare(profileId(b))||a.rank-b.rank).slice(0,50)};
 }
 async function setBoard(env,r,hash,value){
  for(let i=0;i<8;i++){
@@ -252,7 +257,7 @@ async function dailyBoardAction(env,record,g,data){
  // Use a random alias per round; the private hash is never returned from public endpoints.
  g.alias??="Player "+uid().slice(0,8).toUpperCase();g.leaderboard=data.enabled;
  await storeState(env,record);
- const hash=record.path.split("/").at(-1).replace(".json",""),entry={alias:g.alias,score:g.result.human.score,ai_score:g.result.ai.score,winner:g.result.winner,scored_at:g.result.scored_at};
+ const hash=record.path.split("/").at(-1).replace(".json",""),entry={alias:g.alias,score:g.result.human.score,ai_score:g.result.ai.score,winner:g.result.winner,scored_at:g.result.scored_at,provider:g.result.provider||"nvidia",model:g.result.model};
  let board=await setBoard(env,r,hash,data.enabled?entry:null);
  // Concurrent revoke/delete must win over any in-flight publication.
  const latest=await env.BUCKET.get(record.path),newest=latest?await latest.json():null;
