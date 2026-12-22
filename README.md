@@ -55,3 +55,24 @@ market data. Examples informing prompt/rubric refinements:
 These are practitioner observations, not verified population statistics. New
 rubric guidance does not change deterministic math/SQL, scoring maxima, or
 prior assessed records.
+
+## Operational benchmark 2026.12
+The source catalog contains 60 level-specific workbenches and two fictional
+employer-inspired workbenches. Research provenance and the authored case
+generator are in `research/`. Each case includes an operational handoff or
+artifact; the lab contributes 15 of 100 internal points, reallocated from
+non-call qualitative rubric weights. The existing math, SQL and voice weights
+are preserved, and all displayed rubric metrics remain out of 10.
+
+Fifty-two work queues are candidate-assigned CRM or operations records with
+deterministic per-record checks. Ten GTM Engineering workbenches execute four
+ordered first-match conditions in the Worker and compare their action outputs
+with reference outputs on both visible and withheld fixtures. SQL remains
+separately checked on two actual SQLite variants. No candidate code or workflow
+contacts a real prospect, modifies an external CRM or calls a paid provider.
+Only authorized assessment owners may run or inspect their own practice outputs.
+
+New assessments are tagged revgtm-2026.12. Stored scores remain unchanged;
+a pre-upgrade draft with frozen call preparation should be restarted to use
+the new workbench. Live external AI calls/evaluation still need configured
+NVIDIA access; integration tests mock NVIDIA.

@@ -133,3 +133,71 @@ assert.equal(cat.challenges['sdr-1'].segment_label,undefined);assert.equal(cat.c
 const {Script}=await import("node:vm");const htmlSource=readFileSync(new URL('../src/index.html',import.meta.url),'utf8');new Script(htmlSource.split('<script>')[1].split('</script>')[0]);
 assert.ok(htmlSource.includes("See original post")&&htmlSource.includes("Tools in trial")&&htmlSource.includes("metric10(x.points,x.max)"));
 console.log("PASS: recent social post validation, five-item limit, direct URL deduplication, explicit eligibility, private owner isolation and removal, standards-informed task prompts, trial tracking, normalized score display and segment-free catalog. No live LinkedIn connection.");
+
+// Standards 2026.12: each level has a different operational desk and source data.
+// Access and output checks go through the Worker instead of testing only catalog shape.
+const labUser="lab-fixture";
+let initial=ok(await api("practice/start",{challenge:"sdr-1"},labUser)).attempt;
+const hash=Array.from(new Uint8Array(await crypto.subtle.digest("SHA-256",new TextEncoder().encode(labUser))),x=>x.toString(16).padStart(2,"0")).join("");
+const labPath="workspace/"+hash+".json",seed=JSON.parse(rows.get(labPath).body);
+for(const tr of cat.tracks)for(let n=1;n<=9;n++)seed.attempts["pass-"+tr.id+n]={id:"pass-"+tr.id+n,challenge:tr.id+"-"+n,schema:2,status:"assessed",result:{passed:true},created:0};
+rows.get(labPath).body=JSON.stringify(seed);
+const queueTitles=new Set(), pipelineExpected=[
+ ["Activate","Suppress","Exclude","Review","Nurture"],
+ ["Priority","Route owner","Exclude","Review","Nurture"],
+ ["Create","Suppress","Quarantine","Skip idempotently","Merge"],
+ ["EMEA","Suppress","Retain owner","APAC","Americas"],
+ ["Ask for next step","Suppress","Handoff","Referral","Continue cadence"],
+ ["Escalate","Suppress","Retain owner","Reminder","Normal queue"],
+ ["Ready","Suppress","Quarantine","Human review","Research"],
+ ["Commit review","Remove","Booked","At risk","Pipeline"],
+ ["Eligible for human-reviewed send","Suppress","Block address","Route owner","Verify"],
+ ["Sync approved event","Suppress","Skip idempotently","Route owner","Human review"]
+];
+for(const c of Object.values(source.catalog)){
+ const pub=cat.challenges[c.id];assert.ok(pub.lab_title&&pub.lab_kind);assert.equal(pub.lab,undefined);
+ assert.ok(!queueTitles.has(c.lab.title));queueTitles.add(c.lab.title);
+ const brief=ok(await api("practice/challenge?challenge="+c.id,undefined,labUser));
+ assert.equal(brief.lab.hidden,undefined);assert.equal(brief.lab.correct_order,undefined);
+ assert.ok(brief.lab.records.every(r=>r.correct===undefined&&r.reason===undefined));
+ assert.ok(brief.checks.every(r=>r.expected===undefined&&r.reason===undefined));
+ assert.equal(c.checks.filter(r=>r.key.startsWith("lab_")).reduce((x,r)=>x+r.max,0),15);
+ const a=ok(await api("practice/start",{challenge:c.id},labUser)).attempt;
+ assert.equal(a.standards,"revgtm-2026.12");
+ const ans=Object.fromEntries(c.fields.map(f=>[f.key,String(c.checks.find(ch=>ch.key===f.key)?.expected??("Evidence for "+f.key))]));
+ if(c.lab.kind==="queue"){
+  const blank=ok(await api("practice/lab",{id:a.id,answers:{}},labUser)).output;
+  assert.equal(blank.complete,false);
+  const output=ok(await api("practice/lab",{id:a.id,answers:ans},labUser)).output;
+  assert.equal(output.complete,true);assert.equal(output.rows.length,5);
+  assert.deepEqual(output.rows.map(r=>r.action),c.lab.records.map(r=>c.lab.options.find(([id])=>id===r.correct)[1]));
+  assert.equal((await api("practice/lab",{id:a.id,answers:{...ans,[c.lab.records[0].key]:"forged-action"}},labUser)).status,400);
+ }else{
+  c.lab.correct_order.forEach((v,i)=>ans["lab_rule_"+(i+1)]=v);
+  ans.sql=source.sql_tasks[c.level-1][2];
+  const output=ok(await api("practice/lab",{id:a.id,answers:ans},labUser)).output;
+  assert.deepEqual(output.rows.map(r=>r.action),pipelineExpected[c.level-1]);
+  assert.equal(output.rows.length,5);assert.ok(output.rows.every(r=>r.id.startsWith("V")));
+  const duplicate={...ans,lab_rule_2:ans.lab_rule_1};
+  assert.equal((await api("practice/lab",{id:a.id,answers:duplicate},labUser)).status,400);
+  assert.equal((await api("practice/lab",{id:a.id,answers:ans},"outsider")).status,404);
+  const good=ok(await api("practice/submit",{id:a.id,answers:ans},labUser,"test-key")).attempt.result;
+  assert.equal(good.total,100);assert.equal(good.passed,true);assert.ok(good.criteria.find(r=>r.id==="lab_workflow").passed);assert.equal(good.lab.rows.length,5);
+  if(c.level===1){
+   let bad=ok(await api("practice/start",{challenge:c.id},labUser)).attempt;
+   const reordered={...ans,lab_rule_1:"r2",lab_rule_2:"r1"};
+   const visible=ok(await api("practice/lab",{id:bad.id,answers:reordered},labUser)).output;
+   assert.deepEqual(visible.rows.map(r=>r.action),pipelineExpected[0]);
+   const result=ok(await api("practice/submit",{id:bad.id,answers:reordered},labUser,"test-key")).attempt.result;
+   assert.equal(result.passed,false);
+   assert.ok(result.criteria.find(r=>r.id==="lab_workflow").feedback.includes("withheld edge-case"));
+  }
+ }
+}
+assert.equal(queueTitles.size,62);
+assert.ok(htmlSource.includes("Run workflow")&&htmlSource.includes("Export output CSV")&&htmlSource.includes("overflow:visible")&&htmlSource.includes("#1877F2"));
+assert.equal(new Set(Object.values(source.catalog).filter(c=>c.track==="cs").map(c=>c.fields.find(f=>f.key==="adoption").prompt)).size,10);
+assert.equal(new Set(Object.values(source.catalog).filter(c=>c.track==="ae").map(c=>c.fields.find(f=>f.key==="roi").prompt)).size,10);
+assert.equal(new Set(Object.values(source.catalog).filter(c=>c.track==="cycle").map(c=>c.fields.find(f=>f.key==="roi").prompt)).size,10);
+assert.equal(new Set(Object.values(source.catalog).filter(c=>c.track==="revops").map(c=>c.fields.find(f=>f.key==="calc").prompt)).size,10);
+console.log("PASS: 62 unique operational workbenches, 52 independently validated queues, ten actual rule execution labs plus SQLite; visible/withheld data separation, unseen-case failure, generated output, invalid actions and cross-account isolation; all numeric packets vary by level.");
