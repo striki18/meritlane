@@ -1,0 +1,32 @@
+# MeritLane V1.1 — final handover status
+**Review:** 22 December 2026. Not a launch certification. No product changes in this handover.
+**Code checkpoint:** local dfdbc486a80d4ea526e7346f5d969a6acf4cd7d7; GitHub e53e10c93274f307f1e6245b0c59b86e6025be68. Both had identical tree be008e91678925569ec3b1bff726da11e64c7e60. The handover commit adds documentation and secret-exclusion rules only. Remote main stays 4e70558e36fc847e4165cb921b112353c90a5be5; annotated v11-baseline peels to main. Earlier connector-created remote commits preserve equivalent snapshots rather than identical local commit identities. Retain the private full-history Git bundle separately.
+
+## Authoritative inputs
+Use the private V1.1 Master Product, Website, Technical and Implementation Specification (DOCX), the 692-ID original checklist, and this directory's E ledger. Earlier V1.0 and historical Site archive are not the V1.1 specification. The private pilot bank is draft and must not be committed or shipped to browsers. E is a conservative source- and suite-based triage, not individual end-to-end proof of 692 clauses. All unproven subclauses remain open. No personal data, provider tokens, or hidden new assessment answers in these documents.
+
+## Actual active implementation
+| Area | Local evidence | Open / release risk |
+|---|---|---|
+| Runtime and scope | Node HTTP server, actual HTML/JS UI and relational APIs; SDR and GTM Engineering only; preserved historical source and 62 catalog cases | Not deployable as-is to ChatGPT Site; archive must not be mistaken for active routes. Reconcile every legacy asset and disabled commercial route. |
+| Identity and organizations | Actual SQLite migrations/services; expiring one-use email tokens, sessions, roles, organization isolation, invites, audit, backup/restore; test mail written locally | Live identity/delivery, account recovery and guest-link UX, durable application DB, organization verification and ownership operations |
+| Assessments | Versioned attempts, deadlines, retries, persona requirements, formal invitation gate, deterministic checks, isolated SQL child fixtures, provenance, hidden rubric boundaries, appeals; 20 practice cases | Complete every rubric and task/workbench against master; full live buyer audio, validated private official bank; no calibrated live scoring; official results remain pending |
+| Learning and technology | Two paths, 88 tools in 16 categories, beginner mode, objective lesson progress; one functioning three-stage replication lab | Expand required lessons/tool and workflow exercises, real outcome checks, ongoing verification of resources; full UX validation |
+| Talent | Private profile, ownership, consent and revocation, persistent versioned work and evidence, progress | Complete presentation, proof, visibility, portability, deletion/retention, privacy-safe discovery and sharing |
+| Company | Draft tests, invites, reviewer assignments, tenant isolation, gated publication | Hosted company verification, rich test builder/workspaces, assigned reviewer UX and real delivery |
+| Hiring | Consent-filtered discovery, introduction acceptance/decline, requisitions and append-only scoped pipeline | Feed quality and real verified job content, hiring UX, moderation, notification lifecycle, public sharing |
+| Competitions and hackathons | Invite-only registration, team/invites, frozen artifacts, objective validation, judge permissions/conflicts, embargo, appeal | Full public/private UX, weekly event scheduling, Human vs AI real daily challenge, repeatable Build Challenge, approved calibrated evaluation and abuse safeguards |
+| AI | Gateway approval and zero-charge gate, per-user encrypted credentials, capped test adapter, telemetry, fixed official evaluator gate, estimator; live transport interface | No verified approved provider/account, real inference and usage measurement, official calibration, secure queue/workers/quotas, user onboarding, no paid fallback |
+| Audio / admin / operations | Actual encoded audio test fixture, inspection, consent and private playback checks; admin role and logged moderation | Live microphone/provider/browser, hosted object storage/retention, notification worker, support, privacy fulfilment, operational monitoring, billing dormant without approval |
+| Site / browser | Existing Site v11 successfully published; NOT this V1.1 | Native current Node/SQLite/child-process runtime not supported; browser suite not confirmed; all hosted integration/security/load/restore checks outstanding |
+
+## Fresh verification
+Node v24.24.0, FFmpeg 7.1.6; `npm run test:v11` exit 0, all 14 suites:
+- test-identity-foundation, test-assessment-engine, test-local-api, test-learning, test-talent, test-company, test-hiring, test-competitions, test-v1-integration
+- test-v11-policy, test-v11-lab, test-v11-hackathons, test-v11-ai, test-v11-operations
+Examples: real HTTP with separate authenticated sessions spans learning → work → profile → consented discovery/introduction → pipeline → formal invitation → frozen assessment → progress, plus competition registration/submission. SQL exercised disposable subprocess DB distinct from application. AI test adapter is not live inference. Local mail adapter is not real email delivery. Actual encoded test audio is not an end-to-end live microphone call. The 14 suites verify scoped behavior, not complete screens, content or SaaS integrations.
+Browser command `npm run test:v1:browser` requires Playwright plus compatible Chromium; earlier verification was blocked by missing browser executable. Accessibility, all viewport flows, live recording, performance, cross-browser, live provider/evaluator, real email, hosted persistence and staging deployment are not certified.
+
+## Preservation and limitations
+Original v11 and all local checkpoint history preserved; remote branch used matching source snapshots and must not be force-pushed to reconcile differing commit IDs. No production mutation, paid inference, paid plans, live outreach or user data deletion. Ignore local data, databases, uploads, exports, recordings, secrets, private pilot bank and generated archives/Worker bundle. Initial inventory had 92 tracked files with original assets, clean working tree, ignored dist only. Secret-pattern scan of tracked source found no matching token/private-key pattern; not a comprehensive historical secret scanner. Review future staged diffs and histories before push.
+See B for remaining sequence, C for continuation, D for infrastructure and E for all 692 dispositions.

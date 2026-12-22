@@ -21,3 +21,7 @@ The local AI Gateway requires proof of permitted free commercial BYOK, a verifie
 - docs/checkpoints/: engineering checkpoints, not launch certification.
 
 Do not run the archived deployment flow against production. npm run build fails closed; only bash scripts/build.sh --legacy-archive explicitly regenerates historical artifacts. The application requires separate hosted identity, database, object storage, security, queue, provider, billing and deployment verification before production.
+
+## Continuation handover
+
+Read [the final V1.1 handover](docs/handover/A-final-implementation-status.md), [remaining batches](docs/handover/B-remaining-work-master-plan.md), [Cline continuation](docs/handover/C-cline-nemotron-continuation.md), [deployment guide](docs/handover/D-deployment-infrastructure-guide.md) and [692-ID ledger](docs/handover/E-requirements-traceability.md). Keep the private master specification and pilot bank outside the public repository.

@@ -41,3 +41,8 @@ uploads/
 recordings/
 exports/
 worker/index.js
+
+# Private specification, pilot bank and handover inputs (never publish)
+private/
+.private/
+*private-pilot-bank*.json
