@@ -1,0 +1,14 @@
+CREATE TABLE competitions(id TEXT PRIMARY KEY,org_id TEXT NOT NULL REFERENCES organizations(id),title TEXT NOT NULL,visibility TEXT NOT NULL CHECK(visibility IN('public','private','invite')),state TEXT NOT NULL CHECK(state IN('draft','local_test')),created_at INTEGER NOT NULL);
+CREATE TABLE competition_briefs(id TEXT PRIMARY KEY,competition_id TEXT NOT NULL REFERENCES competitions(id),brief TEXT NOT NULL,content_hash TEXT NOT NULL,registration_deadline INTEGER NOT NULL,submission_deadline INTEGER NOT NULL,prize_minor INTEGER NOT NULL DEFAULT 0,created_at INTEGER NOT NULL);
+CREATE TABLE competition_invites(competition_id TEXT NOT NULL REFERENCES competitions(id),user_id TEXT NOT NULL REFERENCES users(id),PRIMARY KEY(competition_id,user_id));
+CREATE TABLE competition_registrations(id TEXT PRIMARY KEY,competition_id TEXT NOT NULL REFERENCES competitions(id),brief_id TEXT NOT NULL REFERENCES competition_briefs(id),user_id TEXT NOT NULL REFERENCES users(id),created_at INTEGER NOT NULL,UNIQUE(competition_id,user_id));
+CREATE TABLE competition_submissions(id TEXT PRIMARY KEY,registration_id TEXT NOT NULL UNIQUE REFERENCES competition_registrations(id),artifact TEXT NOT NULL,content_hash TEXT NOT NULL,submitted_at INTEGER NOT NULL);
+CREATE TABLE competition_judges(competition_id TEXT NOT NULL REFERENCES competitions(id),judge_id TEXT NOT NULL REFERENCES users(id),PRIMARY KEY(competition_id,judge_id));
+CREATE TABLE competition_scores(id TEXT PRIMARY KEY,submission_id TEXT NOT NULL REFERENCES competition_submissions(id),judge_id TEXT NOT NULL REFERENCES users(id),revision INTEGER NOT NULL,score REAL NOT NULL CHECK(score BETWEEN 0 AND 10),feedback TEXT NOT NULL,created_at INTEGER NOT NULL,UNIQUE(submission_id,judge_id,revision));
+CREATE TABLE competition_appeals(id TEXT PRIMARY KEY,submission_id TEXT NOT NULL REFERENCES competition_submissions(id),user_id TEXT NOT NULL REFERENCES users(id),reason TEXT NOT NULL,state TEXT NOT NULL CHECK(state IN('open','resolved')),created_at INTEGER NOT NULL);
+CREATE TRIGGER competition_briefs_no_update BEFORE UPDATE ON competition_briefs BEGIN SELECT RAISE(ABORT, 'immutable record'); END;
+CREATE TRIGGER competition_briefs_no_delete BEFORE DELETE ON competition_briefs BEGIN SELECT RAISE(ABORT, 'immutable record'); END;
+CREATE TRIGGER competition_submissions_no_update BEFORE UPDATE ON competition_submissions BEGIN SELECT RAISE(ABORT, 'immutable record'); END;
+CREATE TRIGGER competition_submissions_no_delete BEFORE DELETE ON competition_submissions BEGIN SELECT RAISE(ABORT, 'immutable record'); END;
+CREATE TRIGGER competition_scores_no_update BEFORE UPDATE ON competition_scores BEGIN SELECT RAISE(ABORT, 'immutable record'); END;
+CREATE TRIGGER competition_scores_no_delete BEFORE DELETE ON competition_scores BEGIN SELECT RAISE(ABORT, 'immutable record'); END;

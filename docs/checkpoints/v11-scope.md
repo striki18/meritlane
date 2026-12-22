@@ -1,0 +1,2 @@
+# V1.1 scope reconciliation
+Only SDR and GTM Engineering are active. Original six-track catalog (62 cases and workbenches) and 88-tool directory are preserved; original v11 baseline and V1.0 commits are unchanged in history. The legacy Worker is not a V1.1 runtime. Generated Worker is recreated from preserved source via the explicit legacy archive build. Fresh application database no longer creates the removed campaign tables; existing historical databases are not destructively purged and those tables have no active routes or permissions. Legacy deployment is not authorized.

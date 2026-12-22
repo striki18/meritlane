@@ -1,0 +1,2 @@
+# Batch 7 — hiring (partial)
+Permission-filtered pseudonymous search, explicit version-scoped evidence sharing, shortlist, introduction requests, decline/accept and email disclosure, in-app notifications, requisitions and applications with pipeline history. Local discovery and intro screens; advanced competency search, full pipeline UI, identity scope controls beyond email, workflow clarification, reports and hosted email remain incomplete.

@@ -1,0 +1,11 @@
+CREATE TABLE learning_paths(id TEXT PRIMARY KEY, track TEXT NOT NULL, title TEXT NOT NULL, maturity TEXT NOT NULL CHECK(maturity IN('initial','shell')), beginner INTEGER NOT NULL DEFAULT 0);
+CREATE TABLE learning_modules(id TEXT PRIMARY KEY,path_id TEXT NOT NULL REFERENCES learning_paths(id),position INTEGER NOT NULL,title TEXT NOT NULL,lesson TEXT NOT NULL,assignment TEXT NOT NULL,expected TEXT NOT NULL, UNIQUE(path_id,position));
+CREATE TABLE learning_progress(user_id TEXT NOT NULL REFERENCES users(id),module_id TEXT NOT NULL REFERENCES learning_modules(id),state TEXT NOT NULL CHECK(state IN('learning','practised','assessed')),updated_at INTEGER NOT NULL,PRIMARY KEY(user_id,module_id));
+CREATE TABLE learning_evidence(id TEXT PRIMARY KEY,user_id TEXT NOT NULL REFERENCES users(id),module_id TEXT NOT NULL REFERENCES learning_modules(id),artifact TEXT NOT NULL,content_hash TEXT NOT NULL,score REAL NOT NULL CHECK(score BETWEEN 0 AND 10),created_at INTEGER NOT NULL);
+CREATE TABLE tool_categories(name TEXT PRIMARY KEY);
+CREATE TABLE tools(id TEXT PRIMARY KEY,name TEXT NOT NULL,category TEXT NOT NULL REFERENCES tool_categories(name),roles TEXT NOT NULL,website TEXT NOT NULL,billing_help TEXT NOT NULL,description TEXT NOT NULL);
+CREATE TABLE tool_plan_snapshots(id TEXT PRIMARY KEY,tool_id TEXT NOT NULL REFERENCES tools(id),classification TEXT NOT NULL,limits TEXT,source_url TEXT NOT NULL,verified_at INTEGER,caveat TEXT NOT NULL);
+CREATE TABLE tool_modules(tool_id TEXT NOT NULL REFERENCES tools(id),module_id TEXT NOT NULL REFERENCES learning_modules(id),PRIMARY KEY(tool_id,module_id));
+CREATE TABLE tool_proficiency(user_id TEXT NOT NULL REFERENCES users(id),tool_id TEXT NOT NULL REFERENCES tools(id),state TEXT NOT NULL CHECK(state IN('learning','practised','assessed','demonstrated','verified_externally')),evidence_id TEXT REFERENCES learning_evidence(id),updated_at INTEGER NOT NULL,PRIMARY KEY(user_id,tool_id));
+CREATE TRIGGER learning_evidence_update BEFORE UPDATE ON learning_evidence BEGIN SELECT RAISE(ABORT,'immutable evidence'); END;
+CREATE TRIGGER learning_evidence_delete BEFORE DELETE ON learning_evidence BEGIN SELECT RAISE(ABORT,'immutable evidence'); END;

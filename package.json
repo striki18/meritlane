@@ -4,6 +4,9 @@
   "type": "module",
   "scripts": {
     "build": "bash scripts/build.sh",
-    "validate": "node scripts/validate-artifact.mjs"
+    "validate": "node scripts/validate-artifact.mjs",
+    "test:v1": "node scripts/test-identity-foundation.mjs && node scripts/test-assessment-engine.mjs && node scripts/test-local-api.mjs && node scripts/test-learning.mjs && node scripts/test-talent.mjs && node scripts/test-company.mjs && node scripts/test-hiring.mjs && node scripts/test-competitions.mjs && node scripts/test-v1-integration.mjs",
+    "dev:v1": "node scripts/local/server.mjs",
+    "test:v1:browser": "node scripts/test-v1-browser.mjs"
   }
 }

@@ -1,0 +1,3 @@
+# Batch 4 — learning foundation (partial)
+Local relational paths, modules, evidence, progress, tool categories, plan snapshots and proficiency; 88 existing tools and 16 categories preserved, explicit unverified plan metadata; optional beginner content, 10 SDR modules and 10 GTM modules, selected priority-tool exercises, role shells, actual local API and navigation. Objective formative exercises are introductory checks, not comprehensive tool demonstrations or formal assessments. The complete deep learning curriculum, external roleplay directory verification, verified official pricing, lesson versioning, rich assignments and all priority tool modules remain incomplete. No hosted provider claims.
+Tests: `node scripts/test-learning.mjs`, `node scripts/test-local-api.mjs`.

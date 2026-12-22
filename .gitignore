@@ -40,3 +40,4 @@ local-data/
 uploads/
 recordings/
 exports/
+worker/index.js

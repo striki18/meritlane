@@ -1,0 +1,2 @@
+# Batch 5 — Talent foundation (partial)
+Private-by-default profile, interests, historical progress, versioned private work, evidence copying, metadata/search, soft deletion and revocable organization-scoped sharing. Local API and screens provide profile, progress, basic work edit/restore/delete, and learning evidence saving. Tests demonstrate source immutability, owner isolation and revocation. Recommendation feed, advanced sharing UI, candidate publication/export/duplicate, cross-device hosted sessions, competition evidence and accessibility suite remain incomplete.

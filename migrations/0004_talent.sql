@@ -1,0 +1,7 @@
+CREATE TABLE talent_profiles(user_id TEXT PRIMARY KEY REFERENCES users(id),pseudonym TEXT NOT NULL UNIQUE,headline TEXT NOT NULL DEFAULT '',discoverable INTEGER NOT NULL DEFAULT 0 CHECK(discoverable IN(0,1)),interests TEXT NOT NULL DEFAULT '[]',updated_at INTEGER NOT NULL);
+CREATE TABLE work_items(id TEXT PRIMARY KEY,user_id TEXT NOT NULL REFERENCES users(id),title TEXT NOT NULL,kind TEXT NOT NULL,folder TEXT NOT NULL DEFAULT '',tags TEXT NOT NULL DEFAULT '[]',source_type TEXT,source_id TEXT,created_at INTEGER NOT NULL,updated_at INTEGER NOT NULL,deleted_at INTEGER);
+CREATE INDEX work_owner ON work_items(user_id,deleted_at,updated_at);
+CREATE TABLE work_versions(id TEXT PRIMARY KEY,item_id TEXT NOT NULL REFERENCES work_items(id),version INTEGER NOT NULL,content TEXT NOT NULL,content_hash TEXT NOT NULL,created_at INTEGER NOT NULL,UNIQUE(item_id,version));
+CREATE TABLE work_shares(id TEXT PRIMARY KEY,item_id TEXT NOT NULL REFERENCES work_items(id),version_id TEXT NOT NULL REFERENCES work_versions(id),user_id TEXT NOT NULL REFERENCES users(id),org_id TEXT NOT NULL REFERENCES organizations(id),consent_version TEXT NOT NULL,created_at INTEGER NOT NULL,revoked_at INTEGER);
+CREATE TRIGGER work_versions_update BEFORE UPDATE ON work_versions BEGIN SELECT RAISE(ABORT,'immutable version'); END;
+CREATE TRIGGER work_versions_delete BEFORE DELETE ON work_versions BEGIN SELECT RAISE(ABORT,'immutable version'); END;

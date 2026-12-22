@@ -1,0 +1,7 @@
+CREATE TABLE shortlists(org_id TEXT NOT NULL REFERENCES organizations(id),candidate_id TEXT NOT NULL REFERENCES users(id),created_by TEXT NOT NULL REFERENCES users(id),note TEXT NOT NULL,created_at INTEGER NOT NULL,PRIMARY KEY(org_id,candidate_id));
+CREATE TABLE intro_requests(id TEXT PRIMARY KEY,org_id TEXT NOT NULL REFERENCES organizations(id),candidate_id TEXT NOT NULL REFERENCES users(id),requester_id TEXT NOT NULL REFERENCES users(id),message TEXT NOT NULL,status TEXT NOT NULL CHECK(status IN('pending','accepted','declined')),created_at INTEGER NOT NULL,responded_at INTEGER);
+CREATE TABLE requisitions(id TEXT PRIMARY KEY,org_id TEXT NOT NULL REFERENCES organizations(id),title TEXT NOT NULL,description TEXT NOT NULL,created_at INTEGER NOT NULL);
+CREATE TABLE applications(id TEXT PRIMARY KEY,requisition_id TEXT NOT NULL REFERENCES requisitions(id),candidate_id TEXT NOT NULL REFERENCES users(id),stage TEXT NOT NULL,created_at INTEGER NOT NULL,UNIQUE(requisition_id,candidate_id));
+CREATE TABLE pipeline_events(id TEXT PRIMARY KEY,application_id TEXT NOT NULL REFERENCES applications(id),actor_id TEXT NOT NULL REFERENCES users(id),from_stage TEXT,to_stage TEXT NOT NULL,note TEXT NOT NULL,created_at INTEGER NOT NULL);
+CREATE TRIGGER pipeline_events_update BEFORE UPDATE ON pipeline_events BEGIN SELECT RAISE(ABORT,'immutable event'); END;
+CREATE TRIGGER pipeline_events_delete BEFORE DELETE ON pipeline_events BEGIN SELECT RAISE(ABORT,'immutable event'); END;

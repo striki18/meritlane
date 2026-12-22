@@ -7,10 +7,12 @@ const db=new DatabaseSync(':memory:');
 const DB={prepare(sql){return {async raw(){const p=db.prepare(sql);p.setReturnArrays(true);return [p.columns().map(x=>x.name),...p.all()]}}}};
 const rows=new Map();let etag=0;
 const BUCKET={async get(path){const o=rows.get(path);return o?{etag:o.etag,json:async()=>JSON.parse(o.body),body:o.body}:null},async put(path,body,opts){const prev=rows.get(path);if(opts?.onlyIf?.etagMatches&&prev?.etag!==opts.onlyIf.etagMatches)return null;if(opts?.onlyIf?.etagDoesNotMatch==='*'&&prev)return null;const v={etag:String(++etag),body};rows.set(path,v);return {etag:v.etag}},async delete(path){rows.delete(path)}};
-const env={DB,BUCKET};
+const env={DB,BUCKET,MERITLANE_PLATFORM_IDENTITY_SECRET:"test-only-in-memory-trusted-ingress-signing-secret",MERITLANE_ENVIRONMENT:"development",MERITLANE_ENABLE_COMMERCIAL_TESTS:"true"};
 async function api(path,data,user='owner',key=''){
- const headers={'oai-authenticated-user-id':user,'content-type':'application/json',...(key?{'x-meritlane-key':key}:{})};
- const res=await worker.fetch(new Request('https://meritlane.example/api/'+path,{method:data===undefined?'GET':'POST',headers,body:data===undefined?undefined:JSON.stringify(data)}),env);
+ const method=data===undefined?'GET':'POST',url='https://meritlane.example/api/'+path;
+ const headers={'content-type':'application/json',...(key?{'x-meritlane-key':key}:{})};
+ if(user){const timestamp=String(Math.floor(Date.now()/1000)),k=await crypto.subtle.importKey('raw',new TextEncoder().encode(env.MERITLANE_PLATFORM_IDENTITY_SECRET),{name:'HMAC',hash:'SHA-256'},false,['sign']);const signature=Buffer.from(await crypto.subtle.sign('HMAC',k,new TextEncoder().encode([user,timestamp,method,url].join('\n')))).toString('hex');Object.assign(headers,{'oai-authenticated-user-id':user,'x-meritlane-identity-time':timestamp,'x-meritlane-identity-signature':signature})}
+ const res=await worker.fetch(new Request(url,{method,headers,body:data===undefined?undefined:JSON.stringify(data)}),env);
  const json=await res.json();return {status:res.status,data:json};
 }
 const ok=r=>{assert.equal(r.status,200,JSON.stringify(r.data));return r.data};

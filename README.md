@@ -1,10 +1,10 @@
 # Meritlane — hosted professional assessment workspace
 
-This project is hosted as a private ChatGPT Site. The Site source repository is the durable source of truth; publish subsequent versions to the existing project rather than creating new sites.
+The public GitHub repository is the development source of truth. `v11-baseline` is the verified historical starting point. This branch is a local development checkpoint; do not deploy the existing live Site or modify production storage/settings without explicit owner authorization. Historical deployment notes below describe prior versions, not verification of current live capabilities.
 
 ## Source layout
 
-- `src/index.html`: existing Meritlane frontend, including two full SDR campaigns and 100 practice challenges.
+- `src/index.html`: existing Meritlane frontend, including 62 scenarios across six tracks and two fictional employer-inspired cases.
 - `src/catalog.json`: private server-side catalog, public presentation data, fictional SQLite fixtures and deterministic reference queries. Never serve the complete private catalog to the browser.
 - `src/backend.js`: Cloudflare Worker API, NVIDIA inference, evidence-linked scoring, owner-scoped persistent records and SQL fixture execution.
 - `scripts/generate-worker.mjs`: bundles the frontend and backend into the Worker ESM entry.
@@ -22,11 +22,11 @@ node scripts/test-worker.mjs
 
 ## AI credentials
 
-Set the hosted NVIDIA_API_KEY secret through Sites runtime environment configuration, or use the in-app browser-session connection. The in-app key is kept only in memory and transmitted over HTTPS in a same-origin request header, not persisted in the workspace or source. NVIDIA_LLM_MODEL can override the default model. The owner-private app requires a signed-in visitor identity for APIs. Calls use browser speech recognition and synthesis; AI prospect replies and evaluation are generated via NVIDIA Nemotron. No mock evidence or score is served. Browser recognition support varies.
+Set the hosted NVIDIA_API_KEY secret through Sites runtime environment configuration, or use the in-app browser-session connection. The in-app key is kept only in memory and transmitted over HTTPS in a same-origin request header, not persisted in the workspace or source. NVIDIA_LLM_MODEL can override the default model. The public pilot accepts guest identities. The development stabilization branch requires a verified signed ingress for platform identity headers; never trust client-supplied identity. See `docs/checkpoints/batch-01.md` before staging or deployment. Calls use browser speech recognition and synthesis; AI prospect replies and evaluation are generated via NVIDIA Nemotron. No mock evidence or score is served. Browser recognition support varies.
 
 ## Data
 
-Private workspaces are scoped to the authenticated visitor ID and persisted in R2 with conditional writes. D1 contains no private records and executes only bounded read-only queries against embedded fictional fixtures. Attempts can be deleted including linked calls.
+Private workspaces use guest or verified-platform identities and R2 conditional writes. The future transactional application DB must remain separate from the SQL exercise environment. D1 contains no private records and executes only bounded read-only queries against embedded fictional fixtures. Attempts can be deleted including linked calls.
 
 This is a prototype for professional practice, not a calibrated certification or production recruitment service. Real API availability and voice recognition still need live user testing. Scenarios and company prospect accounts are fictional, independent demonstrations.
 
@@ -133,3 +133,7 @@ The public Site does not require a ChatGPT account or any other sign-in. A first
 Settings -> API connection supports NVIDIA, Groq, Gemini and Grok. A small verification call is made only when connecting or changing a key. The key is encrypted using AES-GCM under a secret derived from the random browser token; only encrypted key material and provider/model metadata are persisted in R2. It is never returned to the browser, placed in local storage, or included in public artifacts. Disconnect removes the encrypted record. Provider limits, pricing and credits may change; there is no automatic provider or paid-plan fallback. An optional shared environment key remains subject to the existing workspace and global limits. Live voice uses browser speech recognition and synthesis.
 
 The daily challenge's inputs remain consistent across providers. Each provider/model has its own immutable AI benchmark and ranked bracket; a submitted match is fixed to its original model for retries. Published scores are opt-in and include the model. Losing browser data can lose access to a guest workspace: this design is suitable for the public pilot, not durable cross-device account recovery or identity verification in employer hiring.
+
+## Development checkpoint
+
+See `docs/checkpoints/batch-01.md`. Run `node scripts/test-stabilization.mjs` (requires FFmpeg installed) after generating the Worker. The fixture-only provider tests are not live provider health checks. Commercial mutations are disabled by default; `MERITLANE_ENVIRONMENT=development` and `MERITLANE_ENABLE_COMMERCIAL_TESTS=true` are only for isolated test environments, never a live deployment. The current managed hosting identity trust boundary requires staging verification; no production configuration changed.

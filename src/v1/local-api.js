@@ -1,0 +1,65 @@
+import * as K from './competitions.js';
+import * as H from './hiring.js';
+import * as C from './company.js';
+import * as O from './organization-foundation.js';
+import * as T from './talent.js';
+import * as L from './learning.js';
+import * as I from './identity-foundation.js';
+import * as A from './assessment-engine.js';
+import {ownNotifications,requestPrivacyOperation,recordConsent} from './operations-foundation.js';
+export const jsonResponse=(value,status=200,headers={})=>new Response(JSON.stringify(value),{status,headers:{'content-type':'application/json; charset=utf-8','cache-control':'no-store',...headers}});
+export const sessionFrom=r=>(r.headers.get('cookie')||'').match(/(?:^|;\s*)ml_local_session=([a-f0-9]{64})(?:;|$)/)?.[1]||'';
+const sessionCookie=s=>'ml_local_session='+s+'; Path=/; HttpOnly; SameSite=Strict; Max-Age='+(s?2592000:0);
+export async function localAPI(env,request){
+ const url=new URL(request.url),path=url.pathname,session=sessionFrom(request);
+ try {
+  // Local development only. Mutations must originate from the same origin.
+  if(request.method!=='GET'&&request.method!=='HEAD'&&request.headers.get('origin')!==url.origin)return jsonResponse({error:'Origin rejected'},403);
+  const body=request.method==='POST'?await request.json():{};
+  if(path==='/v1/api/auth/request'&&request.method==='POST'){if(!env.MAILER?.send)throw Error('Email delivery adapter unavailable');await env.MAILER.send(await I.createEmailVerification(env,body.email));return jsonResponse({sent:true,delivery:env.MAILER.mode})}
+  if(path==='/v1/api/auth/verify'&&request.method==='POST'){const r=await I.consumeEmailVerification(env,body.token);return jsonResponse({user:r.user},200,{'set-cookie':sessionCookie(r.session)})}
+  if(path==='/v1/api/auth/logout'&&request.method==='POST'){await I.revokeSession(env,session);return jsonResponse({signedOut:true},200,{'set-cookie':sessionCookie('')})}
+  if(path==='/v1/api/auth/me'&&request.method==='GET')return jsonResponse({user:await I.sessionUser(env,session)});
+  if(path==='/v1/api/practice'&&request.method==='GET')return jsonResponse(await A.listPracticeVersions(env));
+  if(path==='/v1/api/learn'&&request.method==='GET')return jsonResponse(await L.getPaths(env,session));
+  if(path==='/v1/api/tools'&&request.method==='GET')return jsonResponse(await L.toolDirectory(env,session));
+  if(path.startsWith('/v1/api/lessons/')&&request.method==='GET')return jsonResponse(await L.lesson(env,decodeURIComponent(path.slice(16))));
+  if(!await I.sessionUser(env,session))return jsonResponse({error:'Authentication required'},401);
+  if(path==='/v1/api/organizations')return jsonResponse(request.method==='POST'?await O.createOrganization(env,session,body):await C.organizations(env,session));
+  if(path==='/v1/api/invitations/assessments')return jsonResponse(request.method==='POST'?await C.acceptAssessmentInvitation(env,session,body.id):await C.candidateInvitations(env,session));
+  if(path==='/v1/api/invitations/member'&&request.method==='POST')return jsonResponse(await O.acceptMemberInvitation(env,session,body.token));
+  if(path==='/v1/api/competitions'&&request.method==='GET')return jsonResponse(await K.competitions(env,session));
+  if(path==='/v1/api/competitions/register'&&request.method==='POST')return jsonResponse(await K.registerCompetition(env,session,body.id));
+  if(path==='/v1/api/competitions/submit'&&request.method==='POST')return jsonResponse(await K.submitCompetition(env,session,body.registrationId,body.artifact));
+  if(path==='/v1/api/competitions/leaderboard'&&request.method==='GET')return jsonResponse(await K.leaderboard(env,session,url.searchParams.get('id')));
+  if(path==='/v1/api/competitions/judge'&&request.method==='POST')return jsonResponse(await K.judgeScore(env,session,body.submission,body));
+  const contest=path.match(/^\/v1\/api\/competition-admin\/([a-f0-9]+)\/(.*)$/);if(contest&&request.method==='POST'){const [,org,op]=contest;if(op==='create')return jsonResponse(await K.createCompetition(env,session,org,body));if(op==='activate')return jsonResponse(await K.activateCompetition(env,session,org,body.id));if(op==='invite')return jsonResponse(await K.inviteContestant(env,session,org,body.id,body.userId));if(op==='judge')return jsonResponse(await K.assignJudge(env,session,org,body.id,body.userId))}
+  if(path==='/v1/api/intros')return jsonResponse(request.method==='POST'?await H.respondIntro(env,session,body.id,body.accept):await H.ownIntros(env,session));
+  const hiring=path.match(/^\/v1\/api\/hiring\/([a-f0-9]+)\/(.*)$/);
+  if(hiring){const [,org,op]=hiring;
+   if(request.method==='GET'){if(op==='discover')return jsonResponse(await H.discover(env,session,org,Object.fromEntries(url.searchParams)));if(op==='evidence')return jsonResponse(await H.sharedEvidence(env,session,org,url.searchParams.get('candidate')));if(op==='intro')return jsonResponse(await H.introStatus(env,session,org,url.searchParams.get('id')))}
+   if(request.method==='POST'){if(op==='shortlist')return jsonResponse(await H.shortlist(env,session,org,body.candidate,body.note));if(op==='intro')return jsonResponse(await H.requestIntro(env,session,org,body.candidate,body.message));if(op==='requisition')return jsonResponse(await H.createRequisition(env,session,org,body.title,body.description));if(op==='application')return jsonResponse(await H.addApplication(env,session,org,body.requisition,body.intro));if(op==='stage')return jsonResponse(await H.moveApplication(env,session,org,body.id,body.stage,body.note))}
+  }
+  const company=path.match(/^\/v1\/api\/organizations\/([a-f0-9]+)(?:\/(.*))?$/);
+  if(company){const [,org,op]=company;
+   if(request.method==='GET'){if(!op)return jsonResponse(await C.companyHome(env,session,org));if(op==='team')return jsonResponse(await C.team(env,session,org));if(op==='review')return jsonResponse(await C.reviewQueue(env,session,org))}
+   if(request.method==='POST'){if(op==='verification')return jsonResponse(await C.requestVerification(env,session,org,body.evidence));if(op==='member/invite'){const m=await O.createMemberInvitation(env,session,org,body.email,body.role);await env.MAILER.send({email:body.email,deliveryToken:m.deliveryToken,kind:'membership'});return jsonResponse({id:m.id})}if(op==='member/revoke'){await O.revokeMembership(env,session,org,body.userId);return jsonResponse({revoked:true})}if(op==='assessment')return jsonResponse(await C.createCompanyAssessment(env,session,org,body));if(op==='assessment/test')return jsonResponse(await C.enableLocalTest(env,session,org,body.id));if(op==='assessment/invite')return jsonResponse(await C.inviteAssessment(env,session,org,body.id,body.email));if(op==='assessment/reviewer')return jsonResponse(await C.assignReviewer(env,session,org,body.id,body.attempt,body.reviewer))}
+  }
+  if(path==='/v1/api/profile')return jsonResponse(request.method==='POST'?await T.updateProfile(env,session,body):await T.ownProfile(env,session));
+  if(path==='/v1/api/progress'&&request.method==='GET')return jsonResponse(await T.myProgress(env,session));
+  if(path==='/v1/api/work')return jsonResponse(request.method==='POST'?await T.createWork(env,session,body):await T.listWork(env,session,url.searchParams.get('q')||''));
+  const work=path.match(/^\/v1\/api\/work\/([a-f0-9]+)(?:\/(delete|share))?$/);
+  if(work){const [,id,action]=work;if(request.method==='GET'&&!action)return jsonResponse(await T.workDetail(env,session,id));if(request.method==='POST')return jsonResponse(action==='delete'?await T.deleteWork(env,session,id):action==='share'?await T.shareWork(env,session,id,body):await T.editWork(env,session,id,body))}
+  if(path==='/v1/api/work/revoke'&&request.method==='POST')return jsonResponse(await T.revokeShare(env,session,body.id));
+  if(path==='/v1/api/learn/start'&&request.method==='POST')return jsonResponse(await L.markLearning(env,session,body.module));
+  if(path==='/v1/api/learn/submit'&&request.method==='POST')return jsonResponse(await L.exercise(env,session,body.module,body.answer));
+  if(path==='/v1/api/attempts'&&request.method==='POST')return jsonResponse(await A.beginAttempt(env,session,body.scenario,body.idempotencyKey,body.retryOf??null),201);
+  const attempt=path.match(/^\/v1\/api\/attempts\/([a-f0-9]+)(?:\/(submit|evaluate|calls\/[a-f0-9]+\/(start|turn|finish)))?$/);
+  if(attempt){const [,id,action]=attempt;if(request.method==='GET'&&!action)return jsonResponse(await A.ownAttempt(env,session,id));if(request.method==='POST'){if(action==='submit')return jsonResponse(await A.submitAttempt(env,session,id,body.answers));if(action==='evaluate')return jsonResponse(await A.evaluateSubmission(env,session,id));if(action?.startsWith('calls/')){const [,cid,op]=action.split('/');const result=op==='start'?await A.startCall(env,session,id,cid):op==='turn'?await A.addCallTurn(env,session,id,cid,body.utterance):await A.finishCall(env,session,id,cid);return jsonResponse(result)}}}
+  if(path==='/v1/api/notifications'&&request.method==='GET')return jsonResponse(await ownNotifications(env,session));
+  if(path==='/v1/api/privacy'&&request.method==='POST')return jsonResponse(await requestPrivacyOperation(env,session,body.kind));
+  if(path==='/v1/api/consent'&&request.method==='POST')return jsonResponse(await recordConsent(env,session,body.purpose,body.scope,body.version));
+  if(path==='/v1/api/appeals'&&request.method==='POST')return jsonResponse(await A.openAppeal(env,session,body.result,body.reason));
+  return jsonResponse({error:'Not found'},404);
+ }catch(e){const error=String(e.message||'Request failed');return jsonResponse({error:/SQLITE|constraint|database|syntax|column|binding/i.test(error)?'Operation rejected':error},400)}
+}

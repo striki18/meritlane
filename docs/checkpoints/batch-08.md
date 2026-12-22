@@ -1,0 +1,2 @@
+# Batch 8 — competitions (partial)
+General local free contest lifecycle, visibility and invitation, locked brief, registration, immutable receipt, assigned human judging with conflict gate, embargoed version-based leaderboard, prize gate. Local challenge and candidate submission screens. Teams, eligibility rules beyond invitation, objective/hybrid judging, fully versioned appeals, verified funding, moderation and achievement publication remain incomplete. Existing v11 games have not been replaced.

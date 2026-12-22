@@ -1,0 +1,2 @@
+# Batch 6 — company workspace (partial)
+Local organization listing/onboarding, verification requests, membership operations, formal draft authoring, test-only activation, targeted assessment invitation and assigned reviewer queue. Real commercial publication remains disabled. Contract authoring currently uses structured JSON; complete authoring wizard/preview, company reports, full verification operations, challenge/campaign management UI, role management UI and hosted email remain outstanding. Tests exercise distinct accounts and review isolation.
