@@ -178,6 +178,8 @@ async function handler(request,env){
  }
  if(path==="/favicon.ico")return new Response(null,{status:204});
  if(!path.startsWith("/api/"))throw new APIError("Not found.",404);
+ if(request.method==="GET"&&path==="/api/practice/catalog")return json(PUBLIC_CATALOG);
+ if(request.method==="GET"&&path==="/api/status")return json({configured:!!keyFor(request,env),serverConfigured:!!env.NVIDIA_API_KEY,model:model(env),speechMode:"browser",asr:"Browser speech recognition",tts:"Browser speech synthesis"});
  const user=request.headers.get("oai-authenticated-user-id");
  if(!user)throw new APIError("Sign in to your private Meritlane workplace to use assessments.",401);
  const key=keyFor(request,env);
@@ -237,6 +239,7 @@ async function handler(request,env){
   if(a.schema!==2||!c.voice||a.status==="assessed"||clock()>a.deadline)throw new APIError("This attempt cannot start a voice call.");
   if(!a.assigned.includes(data.persona_id))throw new APIError("Select an assigned buyer.");
   if(a.call_ids.length>=c.max_calls)throw new APIError("Maximum four calls per assessment attempt.");
+  if(Object.values(state.calls).filter(c=>c.started>clock()-86400).length>=12)throw new APIError("Daily call limit reached. Try again tomorrow.",429);
   if(a.call_ids.some(id=>state.calls[id]?.status==="active"))throw new APIError("End the active call first.");
   if(data.consent!==true)throw new APIError("Voice processing consent is required.");
   const persona=c.personas.find(p=>p.id===data.persona_id);
