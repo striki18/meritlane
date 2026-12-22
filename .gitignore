@@ -1,2 +1,42 @@
 dist/
 site.tar.gz
+
+# Local dependencies and generated artifacts
+node_modules/
+coverage/
+*.log
+.DS_Store
+Thumbs.db
+__pycache__/
+*.py[cod]
+*.bundle
+
+# Environment files, local credentials, and private keys
+.env
+.env.*
+!.env.example
+.dev.vars
+.dev.vars.*
+.wrangler/
+.secrets/
+credentials.local.json
+secrets.local.json
+*.pem
+*.key
+*.p12
+*.pfx
+
+# Local databases, runtime data, user uploads, and recordings
+*.sqlite
+*.sqlite3
+*.sqlite-wal
+*.sqlite-shm
+*.db
+*.db-wal
+*.db-shm
+*.db-journal
+local-data/
+.data/
+uploads/
+recordings/
+exports/
