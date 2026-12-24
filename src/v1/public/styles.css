@@ -515,6 +515,9 @@ footer{border-top:1px solid rgba(255,255,255,0.06);margin-top:0}
 .app-sidebar-icon{width:18px;height:18px;flex-shrink:0}
 
 /* App workspace */
+.app-shell{margin-left:240px}
+.app-shell .app-workspace{margin-left:0}
+.app-shell a.app-btn-primary{color:#fff!important}
 .app-workspace{
   margin-left:240px;
   padding:24px 32px;
@@ -537,10 +540,11 @@ footer{border-top:1px solid rgba(255,255,255,0.06);margin-top:0}
 
 /* Restyle app.js-generated navigation buttons in #nav — clean menu, not CTAs */
 #nav{
-  display:flex;
-  flex-direction:column;
-  gap:4px;
-  padding:12px 0
+  display:grid;
+  grid-template-columns:repeat(4,minmax(0,1fr));
+  gap:2px;
+  width:min(70vw,760px);
+  padding:4px 0
 }
 #nav button{
   width:100%;
@@ -549,8 +553,8 @@ footer{border-top:1px solid rgba(255,255,255,0.06);margin-top:0}
   border:1px solid transparent;
   color:var(--app-text-soft);
   border-radius:8px;
-  padding:10px 16px;
-  font-size:14px;
+  padding:7px 10px;
+  font-size:13px;
   font-weight:500;
   margin:0
 }
@@ -559,7 +563,7 @@ footer{border-top:1px solid rgba(255,255,255,0.06);margin-top:0}
   border-color:var(--app-action);
   color:var(--app-nav-text)
 }
-#nav button:last-child{margin-top:8px;padding-top:12px;border-top:1px solid var(--app-border);color:var(--app-error)}
+#nav button:last-child{margin-top:0;padding-top:7px;border-top:0;color:var(--app-error)}
 
 /* App buttons inside #content — distinguish primary vs secondary actions */
 #content button{
@@ -932,13 +936,8 @@ footer{border-top:1px solid rgba(255,255,255,0.06);margin-top:0}
 
 /* Mobile responsive — application */
 @media(max-width:760px){
-  .app-sidebar{
-    position:relative;
-    width:100%;
-    height:auto;
-    border-right:0;
-    border-bottom:1px solid var(--app-border)
-  }
+  .app-sidebar{display:none}
+  .app-shell{margin-left:0}
   .app-workspace{
     margin-left:0;
     padding:20px 16px
@@ -953,6 +952,27 @@ footer{border-top:1px solid rgba(255,255,255,0.06);margin-top:0}
     align-items:flex-start
   }
 }
+
+@media(max-width:760px){#nav{grid-template-columns:repeat(2,minmax(0,1fr));width:100%}}
+
+@media(min-width:761px) and (max-width:1024px){
+  .site-header{height:auto}
+  .header-inner{height:auto;min-height:64px;flex-wrap:wrap;justify-content:flex-start;padding-top:10px;padding-bottom:10px;gap:8px 14px}
+  .brand{flex:0 0 auto}
+  .nav{flex:1 1 500px;min-width:0;flex-wrap:wrap;gap:2px}
+  .nav a,.nav button{padding:7px 9px}
+  .action-right{margin-left:auto;flex:0 0 auto;gap:6px}
+  .action-right .btn-primary,.action-right .btn-ghost{padding:8px 12px}
+}
+
+#meritLaneSearch{width:min(92vw,34rem);max-height:85vh;margin:auto;padding:24px;border:1px solid var(--app-border);border-radius:14px;background:var(--app-surface);color:var(--app-text);box-shadow:0 24px 70px #0005}
+#meritLaneSearch::backdrop{background:#080d1caa}
+#meritLaneSearch h2{margin:0 0 14px;font-size:22px}
+#meritLaneSearch input{width:100%;padding:11px 13px;border:1px solid var(--app-border);border-radius:8px}
+.meritlane-search-results{display:grid;gap:4px;max-height:50vh;overflow:auto;margin:12px 0}
+.meritlane-search-results a{display:block;padding:10px;border-radius:7px;color:var(--app-action)}
+.meritlane-search-results a:hover{background:var(--app-nav-bg)}
+#meritLaneSearch>button{padding:8px 12px;border:1px solid var(--app-border);border-radius:7px;background:var(--app-bg)}
 
 /* Accessibility */
 @media(prefers-reduced-motion:reduce){

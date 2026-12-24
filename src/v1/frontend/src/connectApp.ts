@@ -8,7 +8,7 @@
  */
 import type { ConnectAppBridge, Panel, PanelAction, PanelField, User } from './types'
 import {
-  applyShellIdentity, bindLinkInterception, cleanShell, markActiveNav, wireShellAccount,
+  applyShellIdentity, bindLinkInterception, cleanShell, markActiveNav, wireResponsiveMenu, wireShellAccount,
 } from './live'
 import { refreshWorkspaceShell, runWorkspaceAccountRoute } from './workspaceRoutes'
 import { runLearningRoute } from './learningRoutes'
@@ -32,6 +32,7 @@ export function connectApp(root: HTMLElement, path: string, user: User | null, b
   cleanShell(root)
   markActiveNav(root, path, zone)
   bindLinkInterception(root, signal, user, bridge)
+  wireResponsiveMenu(root, signal)
 
   if (zone === 'public') return () => controller.abort()
 

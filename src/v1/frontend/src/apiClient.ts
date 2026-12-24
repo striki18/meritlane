@@ -373,6 +373,10 @@ export async function getOrganizations() {
   return apiRequest('/organizations', { method: 'GET' })
 }
 
+export async function getShareableOrganizations() {
+  return apiRequest('/organizations/shareable', { method: 'GET' })
+}
+
 export async function createOrganization(body: {
   legal_name: string
   display_name: string
@@ -385,6 +389,10 @@ export async function createOrganization(body: {
 
 export async function getOrganization(orgId: string) {
   return apiRequest('/organizations/' + encodeURIComponent(orgId), { method: 'GET' })
+}
+
+export async function updateOrganizationProfile(orgId: string, body: { display_name: string; business_details: string }) {
+  return apiRequest('/organizations/' + encodeURIComponent(orgId), { method: 'POST', body: JSON.stringify(body) })
 }
 
 export async function getTeam(orgId: string) {

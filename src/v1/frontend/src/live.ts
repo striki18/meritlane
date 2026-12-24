@@ -60,6 +60,37 @@ export function authErrorOf(items: PromiseSettledResult<unknown>[]): unknown {
   return null
 }
 
+/** Makes the recovered public site's primary navigation usable below desktop. */
+export function wireResponsiveMenu(root: HTMLElement, signal: AbortSignal): void {
+  const button = root.querySelector<HTMLButtonElement>('button[aria-label="Open menu"]')
+  const menu = button?.parentElement?.parentElement?.querySelector<HTMLElement>('nav[aria-label="Primary"]')?.parentElement
+  if (!button || !menu) return
+  const close = () => {
+    button.setAttribute('aria-expanded', 'false')
+    button.setAttribute('aria-label', 'Open menu')
+    menu.classList.remove('ml-responsive-menu-open')
+    menu.classList.add('hidden')
+  }
+  const toggle = () => {
+    const open = button.getAttribute('aria-expanded') !== 'true'
+    button.setAttribute('aria-expanded', String(open))
+    button.setAttribute('aria-label', open ? 'Close menu' : 'Open menu')
+    menu.classList.toggle('ml-responsive-menu-open', open)
+    menu.classList.toggle('hidden', !open)
+  }
+  button.addEventListener('click', toggle, { signal })
+  menu.addEventListener('click', (event) => {
+    if ((event.target as Element | null)?.closest('a')) close()
+  }, { signal })
+  root.addEventListener('keydown', (event) => {
+    if (event.key === 'Escape' && button.getAttribute('aria-expanded') === 'true') {
+      close()
+      button.focus()
+    }
+  }, { signal })
+  close()
+}
+
 export function settledValue<T>(items: PromiseSettledResult<unknown>[], index: number): T | null {
   const item = items[index]
   return item && item.status === 'fulfilled' ? (item.value as T) : null

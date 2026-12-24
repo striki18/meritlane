@@ -563,15 +563,15 @@ async function myWork(root: HTMLElement, user: User, bridge: ConnectAppBridge, s
     if (action === 'share-work') {
       void (async () => {
         try {
-          const [detail, orgs] = await Promise.all([api.getWork(id), api.getOrganizations()])
+          const [detail, linkedOrgs, shareableOrgs] = await Promise.all([api.getWork(id), api.getOrganizations(), api.getShareableOrganizations()])
           if (signal.aborted) return
           const item = detail.item || {}
           const versions = Array.isArray(detail.versions) ? detail.versions : []
           const shares = Array.isArray(detail.shares) ? detail.shares : []
-          const orgList = Array.isArray(orgs) ? orgs : []
+          const orgList = [...new Map([...(Array.isArray(linkedOrgs) ? linkedOrgs : []), ...(Array.isArray(shareableOrgs) ? shareableOrgs : [])].map((org: any) => [org.id, org])).values()]
           if (!orgList.length || !versions.length) {
             announce(!orgList.length
-              ? 'No organisation is linked to your account. The current backend has no candidate-facing organisation directory, so a work version can only be shared with an organisation linked to your account or by organisation ID.'
+              ? 'No verified company can receive a share yet. Your work stays private until a company completes verification.'
               : 'No version is available to share.')
             return
           }

@@ -144,6 +144,13 @@ async function companySettings(root: HTMLElement, user: User, bridge: ConnectApp
           await api.requestOrgVerification(org.id, evidence)
           announce('Verification request submitted.')
           await load()
+        } else if (kind === 'profile') {
+          const display_name = String(data.get('display_name') || '').trim()
+          const business_details = String(data.get('business_details') || '').trim()
+          if (!display_name) throw new Error('Enter an organisation display name.')
+          await api.updateOrganizationProfile(org.id, { display_name, business_details })
+          announce('Organisation profile saved.')
+          await load()
         }
       } catch (err) {
         if (signal.aborted) return
@@ -174,6 +181,7 @@ async function companySettings(root: HTMLElement, user: User, bridge: ConnectApp
       teamError = errMsg(err, 'Team list unavailable.')
     }
     const role = String(org.role_id || 'member')
+    const canManageOrg = role === 'owner' || role === 'admin'
     const roleOptions = ['hiring_manager', 'assessor', 'finance', ...(role === 'owner' ? ['admin'] : [])]
     liveMain(root, `
       ${liveHead('Company settings', 'Organisation and team', 'Profile details, membership access and verification for your organisation.', `<div class="ml-live-actions">${signOutButtonHtml()}</div>`)}
@@ -181,13 +189,16 @@ async function companySettings(root: HTMLElement, user: User, bridge: ConnectApp
       <div class="ml-live-grid two">
         <div class="ml-live-card">
           <p class="ml-live-section-title">Organisation profile</p>
-          <div class="ml-live-kv"><span>Display name</span><span>${esc(profile.display_name || '—')}</span></div>
+          <form class="ml-live-form" data-form="profile">
+            <label class="ml-live-field">Display name<input class="ml-live-input" name="display_name" value="${esc(profile.display_name || '')}" maxlength="180" required ${canManageOrg ? '' : 'disabled'} /></label>
+            <label class="ml-live-field">Business details<textarea class="ml-live-input" name="business_details" maxlength="3000" ${canManageOrg ? '' : 'disabled'}>${esc(profile.business_details || '')}</textarea></label>
+            ${canManageOrg ? `<div class="ml-live-actions"><button type="submit" class="ml-live-btn">Save organisation profile</button></div>` : `<p class="ml-live-muted">Only an organisation owner or admin can change these fields.</p>`}
+          </form>
           <div class="ml-live-kv"><span>Legal name</span><span>${esc(profile.legal_name || '—')}</span></div>
           <div class="ml-live-kv"><span>Domain</span><span>${esc(profile.domain || '—')}</span></div>
           <div class="ml-live-kv"><span>Country</span><span>${esc(profile.country || '—')}</span></div>
           <div class="ml-live-kv"><span>Verification</span><span class="ml-live-pill ${profile.verification_state === 'verified' ? 'ok' : 'warn'}">${esc(String(profile.verification_state || 'unverified').replace(/_/g, ' '))}</span></div>
-          <p class="ml-live-muted">Business details: ${esc(profile.business_details || '—')}</p>
-          <p class="ml-live-muted">Editing the organisation profile is not supported by the current backend; these values are read-only here.</p>
+          <p class="ml-live-muted">Legal name, domain and country stay fixed after setup because they support organisation verification.</p>
         </div>
         <div class="ml-live-card">
           <p class="ml-live-section-title">Verification</p>

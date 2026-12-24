@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import {spawn} from 'node:child_process';
 import {mkdtempSync,readdirSync,readFileSync,rmSync} from 'node:fs';
 import {tmpdir} from 'node:os';import {join} from 'node:path';
+import {openLocalApplication} from './local/sqlite-adapter.mjs';
 const temp=mkdtempSync(join(tmpdir(),'meritlane-integration-')),port=18789,origin='http://127.0.0.1:'+port;
 const server=spawn(process.execPath,['scripts/local/server.mjs'],{env:{...process.env,MERITLANE_LOCAL_DATA:temp,PORT:String(port)},stdio:['ignore','pipe','pipe']});
 try{
@@ -10,7 +11,7 @@ try{
  async function login(email){const result=await req('auth/request',{email});assert.equal(result.status,200);assert.ok(!result.data.deliveryToken);const mail=readdirSync(join(temp,'mail')).map(f=>JSON.parse(readFileSync(join(temp,'mail',f)))).find(m=>m.email===email);const r=await req('auth/verify',{token:mail.deliveryToken});assert.equal(r.status,200);return {user:r.data.user,cookie:r.cookie.split(';')[0]}}
  const a=await login('candidate@example.invalid'),b=await login('company@example.invalid'),c=await login('outsider@example.invalid');
  async function call(w,path,body){const r=await req(path,body,w.cookie);assert.ok(r.status>=200&&r.status<300,path+': '+JSON.stringify(r.data));return r.data}
- const org=await call(b,'organizations',{legal_name:'Fixture',display_name:'Fixture',domain:'fixture.example.invalid',country:'Test',business_details:'Synthetic'});
+ const org=await call(b,'organizations',{legal_name:'Fixture',display_name:'Fixture',domain:'fixture.example.invalid',country:'Test',business_details:'Synthetic'}); const fixture=openLocalApplication(join(temp,'application.sqlite'));fixture.db.prepare("UPDATE organizations SET verification_state='verified' WHERE id=?").run(org.id);fixture.db.close();
  assert.equal((await req('organizations/'+org.id,undefined,c.cookie)).status,400);
  const learning=await call(a,'learn/submit',{module:'tool:apollo',answer:'a'});assert.equal(learning.score,10);
  const work=await call(a,'work',{title:'Prospecting practice',kind:'learning',sourceType:'learning',sourceId:learning.evidenceId});

@@ -14,6 +14,31 @@ try{
   const context=await browser.newContext({viewport:{width:390,height:844}}),page=await context.newPage(),errors=[];
   page.on('pageerror',e=>errors.push(e.message));
 
+  // ============ PUBLIC ROUTES / RESPONSIVE NAV / ROUTE HEADERS ============
+  await page.goto(origin+'/');
+  const menu=page.locator('button[aria-label="Open menu"]');
+  await menu.click();
+  assert.equal(await page.locator('button[aria-label="Close menu"]').getAttribute('aria-expanded'),'true');
+  await page.getByRole('navigation',{name:'Primary'}).getByRole('link',{name:'For Companies'}).waitFor();
+  await page.keyboard.press('Escape');
+  await page.locator('button[aria-label="Open menu"][aria-expanded="false"]').waitFor();
+  assert.equal(await page.locator('[id="ml-logo"]').count(),0,'Public page must use unique logo gradient IDs');
+  await page.setViewportSize({width:768,height:900});
+  await page.getByRole('button',{name:'Open menu'}).click();
+  assert.equal(await page.getByRole('button',{name:'Close menu'}).getAttribute('aria-expanded'),'true');
+  await page.keyboard.press('Escape');
+  await page.setViewportSize({width:1280,height:900});
+  assert.equal(await page.getByRole('navigation',{name:'Primary'}).isVisible(),true,'Desktop primary navigation should stay visible');
+  await page.setViewportSize({width:390,height:844});
+  const robots=await page.request.get(origin+'/robots.txt');
+  assert.equal(robots.status(),200);assert.match(robots.headers()['content-type'],/text\/plain/);
+  const sitemap=await page.request.get(origin+'/sitemap.xml');
+  assert.equal(sitemap.status(),200);assert.match(sitemap.headers()['content-type'],/application\/xml/);
+  const favicon=await page.request.get(origin+'/favicon.ico',{maxRedirects:0});
+  assert.equal(favicon.status(),308);assert.equal(favicon.headers().location,'/favicon.png');
+  const missing=await page.request.get(origin+'/this-route-does-not-exist');
+  assert.equal(missing.status(),404);
+
   // ---- Helper: read verification token from local test outbox (Windows-safe) ----
   async function readToken(){
     const mailDir=join(temp,'mail');
@@ -33,15 +58,82 @@ try{
     await page.getByRole('button',{name:'Sign in',exact:true}).click();
     await page.getByLabel('Email address').fill(email);
     await page.getByRole('button',{name:'Request verification'}).click();
-    await page.getByText('Verification created in the local test outbox.').waitFor();
+    await page.getByText('Verification code created in the local test outbox.').waitFor();
     const token=await readToken();
     await page.getByLabel('Verification token').fill(token);
     await page.getByRole('button',{name:'Verify and sign in'}).click();
     await page.getByRole('button',{name:'Sign out'}).waitFor();
   }
 
+  async function signInModern(path,email){
+    await page.goto(origin+path);
+    await page.getByLabel('Email address').fill(email);
+    await page.getByRole('button',{name:'Request verification'}).click();
+    await page.getByText('Verification code created in the local test outbox.').waitFor();
+    await page.getByLabel('Verification token').fill(await readToken());
+    await page.getByRole('button',{name:'Verify and sign in'}).click();
+    await page.locator('main h1').waitFor();
+  }
+
+  // ============ MODERN WORKSPACE ROUTE COVERAGE / COMPANY SETUP ============
+  await page.setViewportSize({width:1280,height:900});
+  await signInModern('/company','company-pilot@example.invalid');
+  await page.getByRole('heading',{name:'Create your organisation'}).waitFor();
+  await page.getByLabel('Legal name').fill('MeritLane Pilot Company Ltd');
+  await page.getByLabel('Display name').fill('MeritLane Pilot Company');
+  await page.getByLabel('Domain').fill('meritlane-pilot.example');
+  await page.getByLabel('Country').fill('India');
+  await page.getByLabel('Business details').fill('Isolated browser acceptance test organisation.');
+  await page.getByRole('button',{name:'Create organisation'}).click();
+  await page.getByRole('heading',{name:'MeritLane Pilot Company'}).waitFor();
+  const routeTitles=JSON.parse(readFileSync(join(process.cwd(),'src/v1/frontend/src/reference/titles.json'),'utf8'));
+  const companyRoutes=Object.keys(routeTitles).filter(path=>path.startsWith('/company'));
+  assert.equal(companyRoutes.length,13,'Expected all 13 company SPA routes');
+  for(const route of companyRoutes){
+    const response=await page.goto(origin+route);
+    assert.equal(response.status(),200,`Company route failed: ${route}`);
+    await page.waitForFunction(expected=>document.title===expected,routeTitles[route]);
+    await page.locator('main h1').waitFor();
+  }
+  await page.goto(origin+'/company/settings');
+  await page.getByLabel('Display name').fill('MeritLane Pilot Company Updated');
+  await page.getByLabel('Business details').fill('Updated isolated browser acceptance profile.');
+  await page.getByRole('button',{name:'Save organisation profile'}).click();
+  await page.getByText('Organisation profile saved.',{exact:true}).waitFor();
+  await page.reload();
+  assert.equal(await page.getByLabel('Display name').inputValue(),'MeritLane Pilot Company Updated');
+  await page.goto(origin+'/company/pipeline');
+  await page.getByRole('button',{name:'New requisition'}).click();
+  await page.getByRole('heading',{name:'Create a requisition'}).waitFor();
+  await page.getByLabel('Title').fill('Pilot SDR');
+  await page.getByLabel('Description').fill('Test requisition for an isolated launch journey.');
+  await page.getByRole('button',{name:'Create requisition'}).click();
+  await page.getByRole('dialog').getByText('Requisition created.',{exact:true}).waitFor();
+  await page.reload();
+  await page.getByText('Pilot SDR').waitFor();
+  await page.locator('[data-action="signout"]').click();
+
+  await signInModern('/workspace','talent-pilot@example.invalid');
+  const talentRoutes=Object.keys(routeTitles).filter(path=>path.startsWith('/workspace'));
+  assert.equal(talentRoutes.length,22,'Expected all 22 Talent SPA routes');
+  for(const route of talentRoutes){
+    const response=await page.goto(origin+route);
+    assert.equal(response.status(),200,`Talent route failed: ${route}`);
+    await page.waitForFunction(expected=>document.title===expected,routeTitles[route]);
+    await page.locator('main h1').waitFor();
+  }
+  await page.locator('header button[aria-expanded]').first().click();
+  await page.getByRole('button',{name:'Sign out',exact:true}).last().click();
+  await page.getByRole('heading',{name:'Talent, Proven.'}).waitFor();
+  assert.deepEqual(errors,[],'Modern authenticated routes raised client exceptions');
+
   // ============ GUEST / AUTHENTICATED BOUNDARY ============
   // Unauthenticated guest on home: dashboard visible but protected actions require sign-in.
+  await page.goto(origin+'/v1/');
+  await page.goto(origin+'/v1/#learn');
+  await page.getByRole('heading',{name:'Learn',exact:true}).waitFor();
+  await page.goto(origin+'/v1/#signin');
+  await page.getByRole('heading',{name:'Sign in',exact:true}).waitFor();
   await page.goto(origin+'/v1/');
   await page.getByRole('heading',{name:'Talent dashboard'}).waitFor();
   // Protected nav buttons are disabled when unauthenticated
@@ -52,7 +144,7 @@ try{
   await page.getByRole('button',{name:'Sign in',exact:true}).click();
   await page.getByLabel('Email address').fill('guest-boundary@example.invalid');
   await page.getByRole('button',{name:'Request verification'}).click();
-  await page.getByText('Verification created in the local test outbox.').waitFor();
+  await page.getByText('Verification code created in the local test outbox.').waitFor();
   await page.getByLabel('Verification token').fill(await readToken());
   await page.getByRole('button',{name:'Verify and sign in'}).click();
   await page.getByRole('button',{name:'Sign out'}).waitFor();
@@ -132,7 +224,35 @@ try{
   await page.getByRole('button',{name:'Sign in',exact:true}).waitFor();
   assert.deepEqual(errors,[]);
 
-  console.log('PASS: extended browser acceptance — guest/auth boundary, SDR/GTM navigation, mobile layout, SDR objective exercise→My Work→profile→progress, logout, reload after logout, no uncaught client errors, no horizontal overflow on mobile/desktop.');
+  // ============ LEGACY PUBLIC SEARCH / LAYOUT / MEMBER LINKS ============
+  await page.goto(origin+'/v1/home.html');
+  await page.setViewportSize({width:1280,height:900});
+  await page.getByRole('button',{name:'Search'}).click();
+  const search=page.locator('#meritLaneSearch');
+  await search.waitFor();
+  await search.getByRole('searchbox',{name:'Search pages and activities'}).fill('Learn');
+  await search.getByRole('link',{name:'Learn',exact:true}).waitFor();
+  await search.getByRole('button',{name:'Close'}).click();
+  await page.locator('.action-right').getByRole('link',{name:'Sign In',exact:true}).click();
+  await page.getByRole('heading',{name:'Sign in',exact:true}).waitFor();
+  await page.setViewportSize({width:768,height:900});
+  assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),'Legacy public tablet layout overflows');
+  await page.goto(origin+'/v1/member.html');
+  const memberSignin=page.locator('#signinLink');
+  assert.equal(await memberSignin.getAttribute('href'),'/v1/#signin');
+  await memberSignin.click();
+  await page.getByRole('heading',{name:'Sign in',exact:true}).waitFor();
+  await page.goto(origin+'/v1/member.html');
+  assert.equal(await page.locator('.app-sidebar').isVisible(),true);
+  const memberLayout=await page.evaluate(()=>({sidebar:document.querySelector('.app-sidebar').getBoundingClientRect(),header:document.querySelector('.app-header-bar').getBoundingClientRect(),cta:getComputedStyle(document.querySelector('.app-btn-primary')).color}));
+  assert.ok(memberLayout.header.left>=memberLayout.sidebar.right,'Member header overlaps sidebar');
+  assert.notEqual(memberLayout.cta,'rgb(61, 92, 235)','Primary CTA text must contrast with its background');
+  const legacyRoot=await page.goto(origin+'/v1/');
+  const rootHeaderHeight=await page.locator('header').evaluate(el=>el.getBoundingClientRect().height);
+  assert.ok(rootHeaderHeight<320,'Legacy workspace navigation makes an excessively tall header');
+  assert.equal(legacyRoot.status(),200);
+
+  console.log('PASS: extended browser acceptance — responsive public navigation and 404 handling; legacy links/search/layout; legitimate local one-time-code authentication; all 22 Talent and 13 Company SPA routes; company setup/profile and pipeline persistence; SDR/GTM practice, My Work, profile, progress and logout.');
 }catch(e){console.error(e);process.exitCode=1}finally{await browser?.close();server.kill('SIGTERM');if(server.exitCode===null)await new Promise(r=>server.once('exit',r));rmSync(temp,{recursive:true,force:true})}
 
 

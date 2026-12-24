@@ -8,6 +8,11 @@
 
 :is(a, button, input, select, textarea):focus-visible { outline: 2px solid #3454c5; outline-offset: 3px; }
 [hidden] { display: none !important; }
+.ml-responsive-menu-open { display: flex !important; height: auto !important; flex-direction: column; align-items: stretch !important; gap: .25rem !important; padding: .5rem 1rem 1rem; background: white; }
+.ml-responsive-menu-open nav { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .25rem; }
+.ml-responsive-menu-open nav a { min-height: 2.75rem; display: flex; align-items: center; }
+.ml-responsive-menu-open > p { display: none; }
+@media (min-width: 1024px) { .ml-responsive-menu-open { height: 2.75rem !important; flex-direction: row; padding: 0; background: transparent; } }
 section[aria-label="MeritLane introduction"] figure { width: 100%; min-width: 0; }
 section[aria-label="MeritLane introduction"] .grid > div { min-width: 0; }
 .replica-image-fallback { position: absolute; inset: 0; display: grid; place-items: center; padding: 1rem; color: white; text-align: center; font-size: 14px; }

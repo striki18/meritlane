@@ -32,6 +32,14 @@ function titleFor(path: string): string {
   return 'Page not found — MeritLane'
 }
 
+function scopeLogoGradients(html: string): string {
+  let index = 0
+  return html.replace(/<svg\b[\s\S]*?<\/svg>/g, (svg) => {
+    const id = `ml-logo-${index++}`
+    return svg.replace(/id="ml-logo"/g, `id="${id}"`).replace(/url\(#ml-logo\)/g, `url(#${id})`)
+  })
+}
+
 function verificationDeliveryMessage(result: any): string {
   const delivery = String(result?.delivery || '').toLowerCase()
   if (/local|file|test/.test(delivery)) return 'Verification code created in the local test outbox.'
@@ -110,7 +118,7 @@ export default function App() {
   const dialog = useRef<HTMLDialogElement>(null)
 
   const fragment = useMemo(() => resolveFragment(path), [path])
-  const markup = useMemo(() => ({ __html: fragment ?? '' }), [fragment])
+  const markup = useMemo(() => ({ __html: fragment ? scopeLogoGradients(fragment) : '' }), [fragment])
   const gated = isWorkspacePath(path) && !user
 
   // Load session on startup.

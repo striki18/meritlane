@@ -85,8 +85,15 @@ function frontendFile(pathname) {
     },
   });
 }
-function spaIndex() {
+const spaRouteTitles = JSON.parse(readFileSync(new URL('../../src/v1/frontend/src/reference/titles.json', import.meta.url), 'utf8'));
+function isKnownSpaRoute(pathname) {
+  return Object.hasOwn(spaRouteTitles, pathname)
+    || /^\/company\/talent\/[^/]+$/.test(pathname)
+    || /^\/workspace\/(learn|practice|compete)\/[^/]+$/.test(pathname);
+}
+function spaIndex(status = 200) {
   return new Response(readFileSync(frontendIndex), {
+    status,
     headers: {'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store'},
   });
 }
@@ -162,7 +169,17 @@ const server = createServer(async (req, res) => {
 
     const origin = requestOrigin(req);
     const url = new URL(rawUrl, origin);
-    if (url.pathname === '/v1/api/auth/request' && req.method === 'POST' && !allowAuthRequest(req)) {
+    let response;
+    if (url.pathname === '/robots.txt' && ['GET', 'HEAD'].includes(req.method)) {
+      response = new Response('User-agent: *\nAllow: /\nSitemap: ' + origin + '/sitemap.xml\n', {headers: {'content-type': 'text/plain; charset=utf-8', 'cache-control': 'public, max-age=3600'}});
+    } else if (url.pathname === '/sitemap.xml' && ['GET', 'HEAD'].includes(req.method)) {
+      const publicRoutes = ['/', '/about', '/companies', '/how-it-works', '/talent', '/get-started'];
+      const xml = '<?xml version="1.0" encoding="UTF-8"?>' + '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">' + publicRoutes.map(route => '<url><loc>' + origin + route + '</loc></url>').join('') + '</urlset>';
+      response = new Response(xml, {headers: {'content-type': 'application/xml; charset=utf-8', 'cache-control': 'public, max-age=3600'}});
+    } else if (url.pathname === '/favicon.ico' && ['GET', 'HEAD'].includes(req.method)) {
+      response = new Response(null, {status: 308, headers: {'location': '/favicon.png', 'cache-control': 'public, max-age=86400'}});
+    }
+    if (!response && url.pathname === '/v1/api/auth/request' && req.method === 'POST' && !allowAuthRequest(req)) {
       res.writeHead(429, {'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store'});
       return res.end(JSON.stringify({error: 'Too many verification requests. Try again later.'}));
     }
@@ -177,8 +194,9 @@ const server = createServer(async (req, res) => {
       }
       parts.push(chunk);
     }
-    let response;
-    if (url.pathname.startsWith('/v1/api/')) {
+    if (response) {
+      // SEO and icon resources are handled above without consuming request bodies.
+    } else if (url.pathname.startsWith('/v1/api/')) {
       response = await localAPI(env, new Request(url, {
         method: req.method,
         headers: req.headers,
@@ -206,8 +224,10 @@ const server = createServer(async (req, res) => {
       response = frontendFile(url.pathname) || new Response('Not found', {status: 404});
     } else if (url.pathname !== '/' && /\.[a-z0-9]+$/i.test(url.pathname) && frontendFile(url.pathname)) {
       response = frontendFile(url.pathname);
-    } else {
+    } else if (isKnownSpaRoute(url.pathname)) {
       response = spaIndex();
+    } else {
+      response = spaIndex(404);
     }
     const headers = {
       ...Object.fromEntries(response.headers),
