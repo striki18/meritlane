@@ -1,28 +1,37 @@
 <!doctype html>
-<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><title>Member Portal — MeritLane</title><link rel="stylesheet" href="/v1/styles.css"></head><body>
-<header class="app-header-bar" id="siteHeader">
-  <div class="app-header-title">
-    <h2>MeritLane</h2>
-    <p>Member portal — your feed, contributions, progress and contextual discussion links.</p>
-  </div>
-  <div class="app-header-actions">
-    <a href="/v1/home.html" class="app-btn-text">Home</a>
-    <a href="#signin" class="app-btn-outline" id="signinLink">Sign In</a>
-    <a href="#signout" class="app-btn-primary" id="signoutLink" style="display:none">Sign Out</a>
-  </div>
-</header>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><title>Member Portal — MeritLane</title><link rel="stylesheet" href="/v1/styles.css?v=2"></head><body class="public">
+<aside class="app-sidebar" id="appSidebar">
+  <div class="app-sidebar-brand">MeritLane</div>
+  <nav>
+    <a href="/v1/home.html" class="app-sidebar-link">Home</a>
+    <a href="#signin" class="app-sidebar-link" id="sidebarSignin">Sign In</a>
+    <a href="#signout" class="app-sidebar-link" id="sidebarSignout" style="display:none">Sign Out</a>
+  </nav>
+</aside>
 
 <div class="app-shell">
+  <header class="app-header-bar" id="siteHeader">
+    <div class="app-header-title">
+      <h2>MeritLane</h2>
+      <p>Your professional skills portal — work and progress.</p>
+    </div>
+    <div class="app-header-actions">
+      <a href="/v1/home.html" class="app-btn-text">Home</a>
+      <a href="#signin" class="app-btn-outline" id="signinLink">Sign In</a>
+      <a href="#signout" class="app-btn-primary" id="signoutLink" style="display:none">Sign Out</a>
+    </div>
+  </header>
+
   <div class="app-workspace">
     <div class="app-page-header">
       <h1>Member Portal</h1>
-      <p>Community feed, your contributions, progress and contextual discussion links.</p>
+      <p>Your private work, contributions and progress.</p>
     </div>
 
     <div id="authGate" class="app-card">
       <div class="stack" style="gap:16px">
         <h2 style="margin:0">Sign in to continue</h2>
-        <p class="muted">Your feed, contributions and progress are private to your account.</p>
+        <p class="muted">Your contributions and progress are private to your account.</p>
         <div class="row" style="gap:10px;flex-wrap:wrap">
           <a href="/v1/" class="app-btn-primary">Open Talent dashboard</a>
           <a href="#signin" class="app-btn-outline">Sign In</a>
@@ -32,23 +41,6 @@
 
     <div id="memberApp" hidden>
       <div class="stack" style="gap:20px">
-        <!-- Feed -->
-        <section class="app-card" id="feedSection">
-          <div class="between" style="margin-bottom:14px;flex-wrap:wrap">
-            <div><h2 style="margin:0">Community feed</h2><p class="muted small">Recent hiring announcements reviewed by publishers.</p></div>
-            <a href="/v1/" class="app-btn-text">Open dashboard</a>
-          </div>
-          <div id="feedList" class="stack"></div>
-          <div id="feedEmpty" hidden class="app-empty">
-            <h2>No recent hiring posts</h2>
-            <p class="muted">No reviewed hiring announcements meet the freshness rule right now.</p>
-          </div>
-          <div id="feedError" hidden class="app-empty" style="border-color:rgba(220,38,38,0.45)">
-            <h2>Feed unavailable</h2>
-            <p class="muted" id="feedErrorMsg"></p>
-          </div>
-        </section>
-
         <!-- My Contributions -->
         <section class="app-card" id="workSection">
           <div class="between" style="margin-bottom:14px;flex-wrap:wrap">
@@ -80,18 +72,6 @@
           <div id="progressError" hidden class="app-empty" style="border-color:rgba(220,38,38,0.45)">
             <h2>Progress unavailable</h2>
             <p class="muted" id="progressErrorMsg"></p>
-          </div>
-        </section>
-
-        <!-- Discussions / Q&A (honest empty states — no backend) -->
-        <section class="app-card" id="discussSection">
-          <div class="between" style="margin-bottom:14px;flex-wrap:wrap">
-            <div><h2 style="margin:0">Discussions &amp; Q&amp;A</h2><p class="muted small">Contextual discussion links from Academy, Practice and Compete.</p></div>
-          </div>
-          <div class="app-empty">
-            <h2 style="margin-bottom:8px">Discussions coming soon</h2>
-            <p class="muted">A unified discussion system for Academy, Practice and Compete is planned but not yet implemented. This portal intentionally does not create disconnected discussion systems for every feature.</p>
-            <p class="muted small">When available, discussions will be linked contextually from the Academy, Practice and Compete pages rather than duplicated here.</p>
           </div>
         </section>
       </div>

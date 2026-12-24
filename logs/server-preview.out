@@ -1,0 +1,1 @@
+Local development only: http://127.0.0.1:8788/v1/ (email adapter writes to ignored local-data/mail)

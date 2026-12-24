@@ -7,7 +7,25 @@
     "validate": "node scripts/validate-artifact.mjs",
     "test:v1": "node scripts/test-identity-foundation.mjs && node scripts/test-assessment-engine.mjs && node scripts/test-local-api.mjs && node scripts/test-learning.mjs && node scripts/test-talent.mjs && node scripts/test-company.mjs && node scripts/test-hiring.mjs && node scripts/test-competitions.mjs && node scripts/test-v1-integration.mjs",
     "dev:v1": "node scripts/local/server.mjs",
+    "start": "node scripts/local/server.mjs",
+    "test:deployment": "node scripts/test-deployment.mjs",
     "test:v1:browser": "node scripts/test-v1-browser.mjs",
-    "test:v11": "node scripts/test-identity-foundation.mjs && node scripts/test-assessment-engine.mjs && node scripts/test-local-api.mjs && node scripts/test-learning.mjs && node scripts/test-talent.mjs && node scripts/test-company.mjs && node scripts/test-hiring.mjs && node scripts/test-competitions.mjs && node scripts/test-v1-integration.mjs && node scripts/test-v11-policy.mjs && node scripts/test-v11-lab.mjs && node scripts/test-v11-hackathons.mjs && node scripts/test-v11-ai.mjs && node scripts/test-v11-operations.mjs"
+    "test:v11": "node scripts/test-identity-foundation.mjs && node scripts/test-assessment-engine.mjs && node scripts/test-local-api.mjs && node scripts/test-learning.mjs && node scripts/test-talent.mjs && node scripts/test-company.mjs && node scripts/test-hiring.mjs && node scripts/test-competitions.mjs && node scripts/test-v1-integration.mjs && node scripts/test-v11-policy.mjs && node scripts/test-v11-lab.mjs && node scripts/test-v11-hackathons.mjs && node scripts/test-v11-ai.mjs && node scripts/test-v11-operations.mjs",
+    "build:frontend": "vite build --config src/v1/frontend/vite.config.ts",
+    "dev:frontend": "vite --config src/v1/frontend/vite.config.ts",
+    "build:all": "npm run build:frontend && bash scripts/build.sh --legacy-archive"
+  },
+  "devDependencies": {
+    "@tailwindcss/vite": "^4.0.0",
+    "@types/node": "^22.0.0",
+    "@types/react": "^19.0.0",
+    "@types/react-dom": "^19.0.0",
+    "@vitejs/plugin-react": "^6.0.0",
+    "playwright": "^1.66.1",
+    "react": "^19.0.0",
+    "react-dom": "^19.0.0",
+    "tailwindcss": "^4.0.0",
+    "typescript": "^5.7.0",
+    "vite": "^8.1.7"
   }
 }

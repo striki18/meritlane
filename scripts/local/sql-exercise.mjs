@@ -1,9 +1,10 @@
 import {spawn} from 'node:child_process';
 import {fileURLToPath} from 'node:url';
+import {tmpdir} from 'node:os';
 const child=fileURLToPath(new URL('./sql-exercise-child.mjs',import.meta.url));
 export function runIsolatedSQL({schema,rows,sql}){
  return new Promise((resolve,reject)=>{
-  const p=spawn(process.execPath,['--permission','--allow-fs-read='+child,'--max-old-space-size=32',child],{env:{},stdio:['pipe','pipe','pipe'],cwd:'/tmp'});
+  const p=spawn(process.execPath,['--permission','--allow-fs-read='+child,'--max-old-space-size=32',child],{env:{},stdio:['pipe','pipe','pipe'],cwd:tmpdir()});
   let output='',error='',done=false;
   const timeout=setTimeout(()=>{p.kill('SIGKILL');finish(new Error('SQL execution exceeded time limit'))},2000);
   function finish(e,value){if(done)return;done=true;clearTimeout(timeout);e?reject(e):resolve(value)}

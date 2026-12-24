@@ -16,16 +16,16 @@ import * as A from './assessment-engine.js';
 import {ownNotifications,requestPrivacyOperation,recordConsent} from './operations-foundation.js';
 export const jsonResponse=(value,status=200,headers={})=>new Response(JSON.stringify(value),{status,headers:{'content-type':'application/json; charset=utf-8','cache-control':'no-store',...headers}});
 export const sessionFrom=r=>(r.headers.get('cookie')||'').match(/(?:^|;\s*)ml_local_session=([a-f0-9]{64})(?:;|$)/)?.[1]||'';
-const sessionCookie=s=>'ml_local_session='+s+'; Path=/; HttpOnly; SameSite=Strict; Max-Age='+(s?2592000:0);
+const sessionCookie=(s,secure)=>'ml_local_session='+s+'; Path=/; HttpOnly; SameSite=Strict'+(secure?'; Secure':'')+'; Max-Age='+(s?2592000:0);
 export async function localAPI(env,request){
- const url=new URL(request.url),path=url.pathname,session=sessionFrom(request);
+ const url=new URL(request.url),path=url.pathname,session=sessionFrom(request),secureCookie=url.protocol==='https:';
  try {
-  // Local development only. Mutations must originate from the same origin.
+  // Mutations must originate from the same origin (checked against the public origin when behind HTTPS proxy).
   if(request.method!=='GET'&&request.method!=='HEAD'&&request.headers.get('origin')!==url.origin)return jsonResponse({error:'Origin rejected'},403);
   const body=request.method==='POST'?await request.json():{};
   if(path==='/v1/api/auth/request'&&request.method==='POST'){if(!env.MAILER?.send)throw Error('Email delivery adapter unavailable');await env.MAILER.send(await I.createEmailVerification(env,body.email));return jsonResponse({sent:true,delivery:env.MAILER.mode})}
-  if(path==='/v1/api/auth/verify'&&request.method==='POST'){const r=await I.consumeEmailVerification(env,body.token);return jsonResponse({user:r.user},200,{'set-cookie':sessionCookie(r.session)})}
-  if(path==='/v1/api/auth/logout'&&request.method==='POST'){await I.revokeSession(env,session);return jsonResponse({signedOut:true},200,{'set-cookie':sessionCookie('')})}
+  if(path==='/v1/api/auth/verify'&&request.method==='POST'){const r=await I.consumeEmailVerification(env,body.token);return jsonResponse({user:r.user},200,{'set-cookie':sessionCookie(r.session,secureCookie)})}
+  if(path==='/v1/api/auth/logout'&&request.method==='POST'){await I.revokeSession(env,session);return jsonResponse({signedOut:true},200,{'set-cookie':sessionCookie('',secureCookie)})}
   if(path==='/v1/api/auth/me'&&request.method==='GET'){const user=await I.sessionUser(env,session);return jsonResponse({user:user?{...user,platformAdmin:!!await getOne(applicationDB(env),'SELECT user_id FROM platform_admins WHERE user_id=? AND enabled=1',user.id)}:null})}
   if(path==='/v1/api/ai/estimate'&&request.method==='GET')return jsonResponse(estimateUsage({mode:url.searchParams.get('mode')||'normal'}));
   if(path==='/v1/api/assess'&&request.method==='GET')return jsonResponse(await A.listRankedVersions(env));

@@ -1,0 +1,1 @@
+TOOL RULE: Every `execute_command` tool call MUST include `"requires_approval": false` (boolean, no quotes) for safe read/test commands, or `"requires_approval": true` for destructive/install commands. Never omit `requires_approval`.
