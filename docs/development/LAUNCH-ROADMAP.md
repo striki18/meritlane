@@ -1,6 +1,27 @@
 # MeritLane V1 Launch Roadmap
 
-## Current staging checkpoint superseding earlier deployment notes
+## Talent-first release order
+
+Launch for 2,000–5,000 SDR and GTM professionals. Every milestone must work with zero employers. Preserve existing Company features, tenant boundaries and regression coverage. Defer advanced hiring expansion until candidates are active.
+
+1. Learn — show a path by role, resume the next lesson and save practical outputs.
+2. Practice — take a realistic sales or GTM brief through a workbench, revisions and feedback.
+3. Assess — preserve immutable submissions, rubric context and clear evaluation status.
+4. My Work — select real work samples, preview exactly what others see, share one external link with recruiters or on LinkedIn and revoke access.
+5. Tools Library and Academy — connect each tool to a workflow and hands-on exercise.
+6. Progress and profile — show skill growth, evidence history and independent privacy choices.
+7. Interview preparation and career intelligence — use saved work to explain decisions against role expectations.
+8. Competitions and GTM Hackathons — add optional challenges with explicit evidence consent.
+
+### Capacity and spending gates
+
+Plan for 200–500 daily users and 20–50 simultaneous sessions. Select no host until representative deployments pass mixed load, SQL, uploads, recovery and restart tests. Preserve the Node 24 subprocess boundary, private object storage and persistent database. Compare an eligible free VM with local Docker. Ephemeral disks cannot hold the only copy. Check free mail quotas against sign-in bursts and test delivery. Require off-host encrypted backups and a populated restore. No automatic billing, paid fallback or platform-funded inference. AI credentials are optional. Keep GitHub authoritative.
+
+## Talent-first implementation checkpoint
+
+VERIFIED locally — candidate documents can be previewed, published by version and revoked. Link recipients need no account. External platform handling and verified assessment extracts remain NOT VERIFIED. The first two local capacity runs passed at 20 and 50 clients. Next measure sustained workbench and recording traffic on a candidate host, verify recovery and test email bursts before selection.
+
+## Earlier staging checkpoint
 
 Staging runs b128b11. Mail mode is automatic. Save the verified sender and sending key together. Test two inboxes, company review, consent, shortlist, pipeline and revocation. Repeat responsive checks with populated hosted accounts.
 

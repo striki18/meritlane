@@ -408,7 +408,18 @@ async function myWork(root: HTMLElement, user: User, bridge: ConnectAppBridge, s
 
   function renderShell(): void {
     liveMain(root, `
-      ${liveHead('My work', 'Portfolio', 'The artefacts behind your scores. Companies see only versions you choose to share.', `<div class="ml-live-actions"><button type="button" class="ml-live-btn" data-action="add-work">Add work</button><button type="button" class="ml-live-btn alt" data-action="export-data">Export data</button></div>`)}
+      ${liveHead('My work', 'Portfolio', 'Save your work privately, then choose which samples to show recruiters.', `<div class="ml-live-actions"><button type="button" class="ml-live-btn" data-action="add-work">Add work</button><button type="button" class="ml-live-btn alt" data-action="export-data">Export data</button></div>`)}
+      <details class="ml-live-card" data-public>
+        <summary style="cursor:pointer;font-weight:650">Share a portfolio on LinkedIn or with recruiters</summary>
+        <p>Choose up to six of your own documents. Exercise answers, assessment submissions and recordings stay private. Remove personal or confidential details first.</p>
+        <div data-current></div>
+        <label class="ml-live-field">Public name or alias<input class="ml-live-input" maxlength="100" data-byline></label>
+        <div data-options></div>
+        <label><input type="checkbox" data-consent> Anyone with the link may read, copy and forward these exact samples and my public name. I have permission to share them.</label>
+        <p>Publishing replaces your previous link. Later edits stay private. Revoking stops new access but cannot recall copies.</p>
+        <button type="button" class="ml-live-btn" data-publish>Publish selected samples</button>
+        <p role="status" data-result></p>
+      </details>
       <div class="ml-live-card">
         <label class="ml-live-field">Search your work<input class="ml-live-input" data-work-search placeholder="Search titles, folders and tags" value="${esc(search)}" /></label>
       </div>
@@ -416,6 +427,79 @@ async function myWork(root: HTMLElement, user: User, bridge: ConnectAppBridge, s
     `)
   }
 
+  const wirePortfolio = () => {
+    const panel = main.querySelector<HTMLDetailsElement>('[data-public]')!
+    const current = panel.querySelector<HTMLElement>('[data-current]')!
+    const result = panel.querySelector<HTMLElement>('[data-result]')!
+    const options = panel.querySelector<HTMLElement>('[data-options]')!
+    const name = panel.querySelector<HTMLInputElement>('[data-byline]')!
+    const consent = panel.querySelector<HTMLInputElement>('[data-consent]')!
+    const publish = panel.querySelector<HTMLButtonElement>('[data-publish]')!
+    function show(data: any) {
+      current.replaceChildren()
+      if (!data.token) return
+      name.value = data.byline
+      const url = location.origin + '/portfolio.html#' + data.token
+      current.innerHTML = `<div class="ml-live-actions"><a class="ml-live-btn alt" target="_blank" rel="noopener" href="${esc(url)}">View portfolio</a>
+        <button type="button" class="ml-live-btn alt" data-copy>Copy link</button>
+        <button type="button" class="ml-live-btn danger" data-stop>Revoke link</button></div>
+        <input class="ml-live-input" aria-label="Portfolio link" readonly value="${esc(url)}">`
+      current.querySelector('[data-copy]')!.addEventListener('click', async () => {
+        try { await navigator.clipboard.writeText(url); result.textContent = 'Link copied. Paste it into LinkedIn or a message.' }
+        catch { current.querySelector('input')!.select(); result.textContent = 'Copy the selected link manually.' }
+      })
+      current.querySelector('[data-stop]')!.addEventListener('click', () => save({action:'revoke'}))
+    }
+    async function save(body: object) {
+      if (panel.hasAttribute('aria-busy')) return
+      panel.setAttribute('aria-busy','true')
+      try {
+        const data = await api.portfolio(body)
+        show(data)
+        consent.checked = false
+        result.textContent = data.token ? 'Portfolio published. Your new link is above.' : 'Link revoked.'
+      } catch (err) { handleWorkError(err) }
+      finally { panel.removeAttribute('aria-busy') }
+    }
+    options.onchange = () => { consent.checked = false }
+    name.oninput = () => { consent.checked = false }
+    panel.ontoggle = async () => {
+      if (!panel.open || panel.hasAttribute('aria-busy')) return
+      publish.disabled = true
+      consent.checked = false
+      result.textContent = 'Loading samples…'
+      try {
+        show(await api.portfolio())
+        const items = (await api.listWork('')).filter((w:any)=>!w.source_type)
+        options.replaceChildren()
+        for (const w of items) {
+          const row = document.createElement('div')
+          row.innerHTML = `<label><input type="checkbox" disabled> ${esc(w.title)} · v${esc(w.version)}</label>
+            <button type="button" class="ml-live-btn alt">Preview sample</button><pre style="white-space:pre-wrap;overflow-wrap:anywhere;max-height:16rem;overflow:auto"></pre>`
+          const input = row.querySelector('input')!
+          row.querySelector('button')!.onclick = async () => {
+            try {
+              const v = (await api.getWork(w.id)).versions.find((x:any)=>x.id===w.version_id)
+              row.querySelector('pre')!.textContent = v.content
+              input.disabled = !v.content.trim()
+            } catch (err) { handleWorkError(err) }
+          }
+          options.append(row)
+        }
+        result.textContent = items.length ? 'Preview a sample to enable selection.' : 'Use Add work to create your first document.'
+        publish.disabled = !items.length
+        publish.onclick = () => {
+          const selected = items.filter((_:any,i:number)=>options.children[i].querySelector('input')!.checked)
+          if (!consent.checked || !name.value.trim() || !selected.length || selected.length>6) {
+            result.textContent = 'Enter a public name, select one to six samples and confirm permission.'
+            return
+          }
+          void save({action:'publish',byline:name.value,consent:'public-samples-v1',
+            items:selected.map((w:any)=>({versionId:w.version_id,title:w.title}))})
+        }
+      } catch (err) { result.textContent = 'Could not load samples. Reopen to retry.'; handleWorkError(err) }
+    }
+  }
   async function loadList(): Promise<void> {
     const items = await api.listWork(search)
     if (signal.aborted) return
@@ -633,6 +717,7 @@ async function myWork(root: HTMLElement, user: User, bridge: ConnectAppBridge, s
 
   try {
     renderShell()
+    wirePortfolio()
     await loadList()
   } catch (err: any) {
     if (signal.aborted) return

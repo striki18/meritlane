@@ -114,6 +114,30 @@ try{
   await page.locator('[data-action="signout"]').click();
 
   await signInModern('/workspace','talent-pilot@example.invalid');
+  const post = async (path,data) => context.request.post(origin+'/v1/api/'+path,{data,headers:{origin}});
+  const sample=await (await post('work',{title:'SDR sequence',kind:'document',content:'Interview plan <script>test</script>'})).json();
+  await page.goto(origin+'/workspace/work');
+  await page.locator('[data-public] summary').click();
+  await page.getByText('Preview sample',{exact:true}).click();
+  await page.locator('[data-options] input').check();
+  await page.locator('[data-byline]').fill('J Smith');
+  await page.locator('[data-consent]').check();
+  await page.locator('[data-publish]').click();
+  const url=await page.getByLabel('Portfolio link').inputValue();
+  await post('work/'+sample.id,{title:'Private revision',content:'Confidential draft'});
+  const visitor=await browser.newPage({viewport:{width:390,height:844}});
+  await visitor.goto(url);
+  await visitor.getByText('Interview plan <script>test</script>',{exact:true}).waitFor({timeout:5000});
+  assert.equal(await visitor.locator('article script').count(),0);
+  assert.doesNotMatch(await visitor.locator('body').innerText(),/Confidential|@example/);
+  assert.ok(await visitor.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
+  await page.reload();
+  await page.locator('[data-public] summary').click();
+  await page.locator('[data-stop]').click();
+  await page.getByText('Link revoked.',{exact:true}).waitFor();
+  await visitor.reload();
+  await visitor.getByText(/Portfolio unavailable/).waitFor();
+  await visitor.close();
   const talentRoutes=Object.keys(routeTitles).filter(path=>path.startsWith('/workspace'));
   assert.equal(talentRoutes.length,22,'Expected all 22 Talent SPA routes');
   for(const route of talentRoutes){

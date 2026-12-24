@@ -1,5 +1,11 @@
 # MeritLane V1 Launch Execution Log
 
+## Talent-first portfolio and capacity
+
+- Baseline f96c608 clean. Added migration 0015 and an opt-in public portfolio independent of company membership. One replaceable link per user, one to six candidate documents. Raw evidence stays private. Browser checks covered mobile anonymous viewing, private edits and revocation. HTTP tests rejected foreign samples, missing consent and source evidence, replaced links and deleted work.
+- Local Node 24.18 synthetic bursts via node scripts/test-talent-capacity.mjs. Each run seeded 5,000 users and 25,000 work items, then authenticated 50 accounts through the local mail adapter. Mixed profile, learning, progress, tool, practice catalogue and work requests. At 20 clients p95 was 72 then 51 ms. At 50 clients p95 was 171 then 104 ms. Both runs completed 3,500 requests each, confirmed 350 new work items and 350 learning records and passed SQLite recovery. No objects present. These short local runs exclude SQL subprocess load, real mail and uploads.
+- Build, TypeScript, browser, deployment simulation, test:v11 and diff checks passed. No host selected or deployed. Check real link handling on LinkedIn before launch.
+
 ## Staging recovery and mail follow-up
 
 - VERIFIED — 150f652 differed from 2c969cf only in docs. Deployed Git archive b128b11e9d02fb6d17673824694454ba4895625e to staging as 81f96c6d-2a0b-4a1d-aa89-51c5dae44ec2. Railway reported SUCCESS. A transient 502 cleared and two health checks returned ok.

@@ -15,6 +15,17 @@ try{
  assert.equal((await req('organizations/'+org.id,undefined,c.cookie)).status,400);
  const learning=await call(a,'learn/submit',{module:'tool:apollo',answer:'a'});assert.equal(learning.score,10);
  const work=await call(a,'work',{title:'Prospecting practice',kind:'learning',sourceType:'learning',sourceId:learning.evidenceId});
+ const sample=await call(a,'work',{title:'Sequence',kind:'document',content:'Initial research'});
+ const publication={action:'publish',byline:'SDR',consent:'public-samples-v1',items:[{title:'Sequence',versionId:sample.versionId}]};
+ assert.ok((await req('portfolio',publication,c.cookie)).status>=400);
+ assert.ok((await req('portfolio',{...publication,consent:''},a.cookie)).status>=400);
+ assert.ok((await req('portfolio',{...publication,items:[{title:'Prospecting practice',versionId:work.versionId}]},a.cookie)).status>=400);
+ const old=await call(a,'portfolio',publication);
+ const current=await call(a,'portfolio',publication);
+ assert.equal((await req('portfolio/view',old)).status,404);
+ assert.equal((await req('portfolio/view',current)).data.items[0].content,'Initial research');
+ await call(a,'work/'+sample.id+'/delete',{});
+ assert.equal((await req('portfolio/view',current)).status,404);
  const profile=await call(a,'profile',{headline:'SDR candidate',interests:['SDR'],discoverable:true});
  assert.equal((await call(b,'hiring/'+org.id+'/discover')).length,1);
  assert.equal((await call(b,'hiring/'+org.id+'/evidence?candidate='+encodeURIComponent(profile.pseudonym))).length,0);

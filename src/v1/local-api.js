@@ -10,6 +10,7 @@ import * as H from './hiring.js';
 import * as C from './company.js';
 import * as O from './organization-foundation.js';
 import * as T from './talent.js';
+import {readPortfolio,managePortfolio} from './portfolio.js';
 import * as L from './learning.js';
 import * as I from './identity-foundation.js';
 import * as A from './assessment-engine.js';
@@ -23,6 +24,12 @@ export async function localAPI(env,request){
   // Mutations must originate from the same origin (checked against the public origin when behind HTTPS proxy).
   if(request.method!=='GET'&&request.method!=='HEAD'&&request.headers.get('origin')!==url.origin)return jsonResponse({error:'Origin rejected'},403);
   const body=request.method==='POST'?await request.json():{};
+  if(path==='/v1/api/portfolio/view'&&request.method==='POST'){
+    const result=await readPortfolio(env,body.token);
+    return result?jsonResponse(result):jsonResponse({error:'Portfolio unavailable'},404);
+  }
+  if(path==='/v1/api/portfolio'&&['GET','POST'].includes(request.method))
+    return jsonResponse(await managePortfolio(env,session,request.method==='GET'?undefined:body||{}));
   if(path==='/v1/api/auth/request'&&request.method==='POST'){if(!env.MAILER?.send)throw Error('Email delivery adapter unavailable');await env.MAILER.send(await I.createEmailVerification(env,body.email));return jsonResponse({sent:true,delivery:env.MAILER.mode})}
   if(path==='/v1/api/auth/verify'&&request.method==='POST'){const r=await I.consumeEmailVerification(env,body.token);return jsonResponse({user:r.user},200,{'set-cookie':sessionCookie(r.session,secureCookie)})}
   if(path==='/v1/api/auth/logout'&&request.method==='POST'){await I.revokeSession(env,session);return jsonResponse({signedOut:true},200,{'set-cookie':sessionCookie('',secureCookie)})}
