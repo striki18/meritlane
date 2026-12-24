@@ -6,8 +6,8 @@ The product goal is a professional ecosystem that helps Talent learn, practise, 
 
 | Priority | Work | Status | Evidence / next action |
 |---|---|---|---|
-| Stabilize | Reproduced navigation, route, search, legacy layout, contrast and SVG defects | VERIFIED | The browser acceptance suite checks all 12 audit defects locally. Stage deployment is the next preview check. |
-| Unlock testing | Isolated staging environment and stable hostname | VERIFIED | Railway `staging` environment has its own empty 500 MB volume and `https://meritlane-staging.up.railway.app`; production unchanged. Deploy the tested commit to staging and verify the preview URL. |
+| Stabilize | Reproduced navigation, route, search, legacy layout, contrast and SVG defects | VERIFIED | The browser acceptance suite checks all 12 audit defects locally. Staging deployment from `2c969cf` returned HTTP 200 at the preview URL. |
+| Unlock testing | Isolated staging environment and stable hostname | VERIFIED | Railway `staging` environment has its own empty 500 MB volume and `https://meritlane-staging.up.railway.app`; production unchanged. Deployed tested commit `2c969cf` to staging; public preview returned HTTP 200. Keep GitHub source of truth and deploy only to staging. |
 | Unlock testing | Real staging email verification | BLOCKED | No Resend API key or verified sender is available. Need `RESEND_API_KEY` and `MERITLANE_MAIL_FROM` in staging only, then test delivery and verified sessions. |
 | Core journey | Learn → Practice → Assess → My Work → Talent Discovery → Hiring Pipeline | NOT VERIFIED | Local HTTP integration suite covers Learn → work → discovery → consented introduction → pipeline → formal assessment → progress. The complete authenticated hosted UI journey still needs staging mail and verified Company access. |
 | Company experience | Organization setup, profile editing, route access and requisition persistence | VERIFIED | Browser and service tests run on isolated data; only display name and business details are editable. |
