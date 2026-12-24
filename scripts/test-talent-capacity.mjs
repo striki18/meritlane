@@ -34,11 +34,12 @@ const server=spawn(process.execPath,['scripts/local/server.mjs'],{env:{
   ...process.env,NODE_ENV:'development',PORT:'18972',MERITLANE_DATA_DIR:dir,
   MERITLANE_MAIL_MODE:'file',MERITLANE_PUBLIC_ORIGIN:origin,MERITLANE_AUTH_RATE_LIMIT:'60'
 },stdio:['ignore','pipe','inherit']});
+let completed=false;
 try {
   await new Promise((resolve,reject)=>{
     const timer=setTimeout(()=>reject(Error('Startup timeout')),15000);
     server.stdout.on('data',chunk=>{if(String(chunk).includes('Local development only')){clearTimeout(timer);resolve()}});
-    server.once('exit',()=>reject(Error('Server exited')));
+    server.once('exit',(code,signal)=>{clearTimeout(timer);reject(Error('Server exited: '+(signal??code)))});
   });
   const cookies=[];
   async function api(i,path,body,times){
@@ -76,14 +77,17 @@ try {
     const pct=p=>Math.round(times[Math.ceil(times.length*p)-1]);
     console.log({concurrency,requests:times.length,rps:Math.round(times.length*1000/(performance.now()-start)),p50:pct(.5),p95:pct(.95),p99:pct(.99)});
   }
+  completed=true;
 } finally {
-  if(server.exitCode===null){server.kill();await once(server,'exit')}
+  if(server.exitCode===null && !server.signalCode){server.kill();await once(server,'exit')}
   try {
+    if(completed){
     const db=openLocalApplication(dbPath).db;
     try {
       assert.equal(db.prepare('SELECT count(*) n FROM work_items').get().n,25350);
       assert.equal(db.prepare('SELECT count(*) n FROM learning_evidence').get().n,350);
     } finally {db.close()}
     await recoveryDrill(dir);
+    }
   } finally {rmSync(dir,{recursive:true,force:true})}
 }

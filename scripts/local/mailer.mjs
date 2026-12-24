@@ -89,6 +89,29 @@ export function createResendMailer({apiKey, from, publicOrigin, apiBaseUrl = 'ht
   };
 }
 
+export function createBrevoMailer({apiKey, from, publicOrigin, fetchImpl = fetch}) {
+  if (!apiKey?.trim()) throw Error('BREVO_API_KEY is required');
+  const match = /^([^<>\r\n]+?)\s*<([^<>]+)>$/.exec(from || '');
+  const email = (match?.[2] || from || '').trim();
+  if (!/^[^\s<>@,]+@[^\s<>@,]+\.[^\s<>@,]+$/.test(email)) throw Error('Invalid MERITLANE_MAIL_FROM');
+  const sender = {email, ...(match ? {name: match[1].trim()} : {})};
+  const origin = normalizeOrigin(publicOrigin);
+  return {
+    mode: 'brevo',
+    async send(message) {
+      if (!message?.email) throw Error('Email recipient missing');
+      const {subject, text} = messageForVerification(message, origin);
+      const response = await fetchImpl('https://api.brevo.com/v3/smtp/email', {
+        method: 'POST', redirect: 'error', signal: AbortSignal.timeout(15000),
+        headers: {'api-key': apiKey.trim(), 'content-type': 'application/json'},
+        body: JSON.stringify({sender, to: [{email: message.email}], subject, textContent: text}),
+      });
+      if (response.status !== 201) throw Error('Email delivery failed (provider status ' + response.status + ')');
+      if (!(await response.json().catch(() => null))?.messageId) throw Error('Email acceptance not confirmed');
+    },
+  };
+}
+
 export function createMailer({env = process.env, dataDir}) {
   const production = env.NODE_ENV === 'production';
   const mode = String(env.MERITLANE_MAIL_MODE || '').trim().toLowerCase();
@@ -97,6 +120,10 @@ export function createMailer({env = process.env, dataDir}) {
     return createFileMailer(join(dataDir, 'mail'));
   }
   if (mode === 'none') return null;
+  if (mode === 'brevo') {
+    if (!env.MERITLANE_PUBLIC_ORIGIN) throw Error('Set MERITLANE_PUBLIC_ORIGIN for Brevo');
+    return createBrevoMailer({apiKey:env.BREVO_API_KEY, from:env.MERITLANE_MAIL_FROM, publicOrigin:env.MERITLANE_PUBLIC_ORIGIN});
+  }
   if (mode === 'resend' || (!mode && env.RESEND_API_KEY)) {
     const publicOrigin = env.MERITLANE_PUBLIC_ORIGIN || (env.RAILWAY_PUBLIC_DOMAIN ? 'https://' + env.RAILWAY_PUBLIC_DOMAIN : 'http://localhost');
     return createResendMailer({

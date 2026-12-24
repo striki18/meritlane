@@ -84,7 +84,23 @@ export async function evaluateSubmission(env,session,attemptId){
    if(d.method==='exact')correct=equivalent(value,d.expected);
    if(d.method==='numeric')correct=(typeof value==='number'||(typeof value==='string'&&value.trim()!==''))&&Number.isFinite(Number(value))&&Math.abs(Number(value)-d.expected)<=(d.tolerance??0.001);
    if(d.method==='workflow'){try{correct=gradeWorkflow(s.fixtures.workflow,frozen.answers)}catch{correct=false}}
-   if(d.method==='sql'){check(env.SQL?.run,'Isolated SQL runner unavailable');const fixtures=s.fixtures[d.task];check(Array.isArray(fixtures)&&fixtures.length>=2,'Two or more private fixtures required');correct=true;for(const fixture of fixtures){try{const rows=await env.SQL.run({schema:fixture.schema,rows:fixture.rows,sql:value});if(!equivalent(rows,fixture.expected))correct=false}catch{correct=false}}}
+   if(d.method==='sql'){
+    check(env.SQL?.run,'Isolated SQL runner unavailable');
+    const fixtures=s.fixtures[d.task];
+    check(Array.isArray(fixtures)&&fixtures.length>=2,'Two or more private fixtures required');
+    correct=true;
+    for(const fixture of fixtures){
+      try{
+        const rows=await env.SQL.run({schema:fixture.schema,rows:fixture.rows,sql:value});
+        if(!equivalent(rows,fixture.expected))correct=false;
+      }catch(error){
+        if(!['SQL execution rejected','SQL output limit exceeded','SQL execution exceeded time limit'].includes(error.message)){
+          return {status:'pending',score:null,capability:'[]',reason:'SQL worker unavailable. Retry evaluation of the frozen submission.'};
+        }
+        correct=false;
+      }
+    }
+   }
    score=correct?10:0;reason=correct?'Objective check passed':'Objective check failed';
   }
   results.push({id:d.id,competency:d.competency,weight:d.weight,score,confidence,citations,reason});evidence.push(...citations);

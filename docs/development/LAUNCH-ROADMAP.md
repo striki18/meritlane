@@ -1,5 +1,11 @@
 # MeritLane V1 Launch Roadmap
 
+## Infrastructure decision pending
+
+Oracle ARM is a candidate only. Require native load plus grading, durable uploads, off-host restore and a verified free-only account before cutover. Serv00 has a free signup form but insufficient verified capacity. Keep the current environment isolated from experiments. Roll back experiments by discarding the separate test host, with no shared writes or DNS changes.
+
+Brevo requires MERITLANE_MAIL_MODE=brevo, BREVO_API_KEY, MERITLANE_MAIL_FROM and MERITLANE_PUBLIC_ORIGIN on the alternative host. Use a verified sender, HTTPS origin and a free account without paid add-ons. Run node scripts/test-brevo.mjs for offline checks. Confirm real delivery, expiry and quota behavior before onboarding. At 300 messages/day, 5,000 first logins take at least 17 days even without retries. Provide an additional sign-in method before opening unrestricted registration.
+
 ## Talent-first release order
 
 Launch for 2,000–5,000 SDR and GTM professionals. Every milestone must work with zero employers. Preserve existing Company features, tenant boundaries and regression coverage. Defer advanced hiring expansion until candidates are active.

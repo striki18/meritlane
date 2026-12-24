@@ -1,5 +1,6 @@
 // Executed in a restricted subprocess. No database path or application data is supplied.
 import {DatabaseSync,constants as C} from 'node:sqlite';
+process.stdout.write('READY\n');
 const chunks=[];let len=0;
 for await(const chunk of process.stdin){len+=chunk.length;if(len>1_000_000)throw Error('Fixture input too large');chunks.push(chunk)}
 const {schema,rows,sql}=JSON.parse(Buffer.concat(chunks));

@@ -1,5 +1,13 @@
 # MeritLane V1 Launch Execution Log
 
+## Free hosting qualification from 63b8c7e
+
+Local Docker Desktop ARM64 emulation on x64, 2 CPU and 2 GiB per test container, network disabled. Built the real Dockerfile. Production simulation with mock Resend and restart passed. Separate mock Brevo test passed sign-in, replay denial, invitation and 401/429/500 handling. No live mail sent.
+
+Capacity test seeded 5,000 synthetic users and 25,000 documents. Local outbox and raised test-only request limit. 20 clients completed 1,000 requests at p95 2,429 ms. 50 completed 2,500 at p95 2,345 ms. SQLite restore passed with zero uploaded objects. Docker x64 at 512 MiB passed at p95 211/387 ms, but adding a 15 PID cap timed out on startup. Docker counts threads. Neither result predicts a provider's performance.
+
+ARM assessment score assertion failed twice under contention. A simple isolated query took 1.87 seconds with startup included. Separated bounded worker startup from the two-second execution budget and deferred scoring on worker startup errors. Two concurrent ARM assessment suite runs passed on rebuilt image. Capacity run preceded this fix and excluded SQL grading. Host Node regression and deployment simulation passed. No infrastructure provisioning, real credentials, production operations or billing.
+
 ## Candidate journey after 27ca34a
 
 VERIFIED — build, TypeScript, test:v11, test:v1:browser, test-deployment.mjs and diff check passed locally. Fixed blank edit content. The browser used local OTP, completed the GTM lesson and practice evaluation, published selected workflow text, opened the link in a separate signed-out 390px browser, edited privately and revoked access. Sample creation checks submission ownership, practice scope, result presence and snapshot digest. No formal certification implied. Hosted login BLOCKED by missing mail settings. No deployment or real messages.

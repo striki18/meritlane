@@ -269,6 +269,6 @@ server.listen(port, bindHost, () => {
   const label = production ? 'Production' : 'Local development only';
   console.log(label + ' server listening on ' + bindHost + ':' + port + ' (data: ' + dir + ', mail: ' + (env.MAILER?.mode || 'not configured') + ')');
   if (production && !env.MAILER) {
-    console.warn('Email delivery is not configured; sign-in and invitation requests will fail until RESEND_API_KEY and MERITLANE_MAIL_FROM are set.');
+    console.warn('Email delivery is not configured. Configure the sender and email provider before requesting sign-in or invitations.');
   }
 });
