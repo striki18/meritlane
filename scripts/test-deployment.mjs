@@ -5,6 +5,7 @@ import {createServer} from 'node:http';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import {createMailer} from './local/mailer.mjs';
+import {DatabaseSync} from 'node:sqlite';
 
 const temp = mkdtempSync(join(tmpdir(), 'meritlane-deployment-'));
 const port = 18991;
@@ -36,9 +37,9 @@ function productionEnv() {
     NODE_ENV: 'production',
     PORT: String(port),
     MERITLANE_DATA_DIR: temp,
+    MERITLANE_RECOVERY_DRILL: '1',
     MERITLANE_PUBLIC_ORIGIN: origin,
     MERITLANE_ALLOWED_HOSTS: '127.0.0.1:' + port + ',meritlane.test',
-    MERITLANE_MAIL_MODE: 'resend',
     RESEND_API_KEY: 're_local_test_key',
     MERITLANE_MAIL_FROM: 'MeritLane <no-reply@example.invalid>',
     MERITLANE_RESEND_API_URL: 'http://127.0.0.1:' + mockPort,
@@ -186,11 +187,21 @@ try {
     country: 'Test',
     business_details: 'Production verification fixture',
   });
+  const reviewer = await login('reviewer@example.invalid');
+  const fixture = new DatabaseSync(join(temp, 'application.sqlite'));
+  try {
+    fixture.prepare('INSERT INTO platform_admins VALUES(?,1)').run(reviewer.user.id);
+  } finally { fixture.close(); }
+  assert.deepEqual(await call(candidate, 'organizations/shareable'), []);
+  const review = await call(company, 'organizations/' + org.id + '/verification', {evidence: 'Synthetic review'});
+  await call(reviewer, 'admin/organization-verification', {id: review.id, state: 'verified', reason: 'Fixture checked'});
+  assert.equal((await call(candidate, 'organizations/shareable'))[0].id, org.id);
   const shared = await call(candidate, 'work/' + work.id + '/share', {orgId: org.id, versionId: work.versionId, consentVersion: 'deployment-smoke-v1'});
   const discover = await call(company, 'hiring/' + org.id + '/discover');
   assert.ok(discover.some(item => item.pseudonym === profile.pseudonym), 'Discover did not include consenting candidate');
   const evidence = await call(company, 'hiring/' + org.id + '/evidence?candidate=' + encodeURIComponent(profile.pseudonym));
   assert.equal(evidence.length, 1);
+  await call(company, 'hiring/' + org.id + '/shortlist', {candidate: profile.pseudonym, note: 'Review work'});
   const intro = await call(company, 'hiring/' + org.id + '/intro', {candidate: profile.pseudonym, message: 'Production verification intro'});
   await call(candidate, 'intros', {id: intro.id, accept: true});
   const introStatus = await call(company, 'hiring/' + org.id + '/intro?id=' + intro.id);
@@ -206,6 +217,9 @@ try {
   server = startServer(productionEnv());
   await waitHealthy(server);
   const meAfterRestart = await call(candidate, 'auth/me');
+  const restored = await call(company, 'hiring/' + org.id + '/pipeline');
+  assert.equal(restored.shortlists[0].note, 'Review work');
+  assert.equal(restored.applications[0].stage, 'assessment');
   assert.equal(meAfterRestart.user.email, 'candidate@example.invalid');
   const workAfterRestart = await call(candidate, 'work');
   assert.ok(workAfterRestart.some(item => item.id === work.id), 'Work did not persist across restart');

@@ -47,6 +47,10 @@ env.authorizeFormalAttempt = (u, s) => authorizeFormalAttempt(env, u, s);
 await seedRoles(env);
 await seedLearning(env);
 await seedPractice(env);
+if (process.env.MERITLANE_RECOVERY_DRILL === '1') {
+  const {recoveryDrill} = await import('./recovery-drill.mjs');
+  await recoveryDrill(dir);
+}
 
 // React frontend build output (npm run build:frontend).
 const frontendDir = fileURLToPath(new URL('../../dist/frontend/', import.meta.url));
