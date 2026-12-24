@@ -38,5 +38,15 @@
 | Re-run `npm run test:v1:browser` | VERIFIED | Passed after the latest frontend/profile change; it authenticated two isolated local test users, checked all 35 protected routes, and verified Company profile and requisition persistence. |
 | Retest the 12 defects in an isolated browser/local server | VERIFIED | `scripts/test-v1-browser.mjs` now checks the reproduced route, navigation, responsive, contrast, search, hash, icon and SVG defects on temporary local data. |
 | `git diff --check` passes | VERIFIED | Exit 0 after final code edits; Git emitted only line-ending normalization warnings. |
-| Final status compared with baseline | NOT VERIFIED | Initial tree was clean; run final status and inspect all diffs. |
+| Final status compared with baseline | VERIFIED | Final status is clean on `codex/frontend-integration`; HEAD and origin both equal `17af0a3dc78f629655be434ded84b4d0096c731b`. All changes are committed and pushed. |
 | Staging authentication and end-to-end account journeys | BLOCKED | Isolated Railway staging exists and has its own empty volume. Staging mail is explicitly off; no Resend API key or verified sender is available. |
+
+## Final deployment and remaining blocker
+
+| Check | Status | Evidence |
+|---|---|---|
+| Tested change committed and pushed | VERIFIED | `2c969cf` contains implementation; `17af0a3` records preview verification. Final local and origin HEAD match. |
+| Isolated staging preview is reachable | VERIFIED | Railway deployment `4dea3979-dcef-4676-b116-1fd3ab1536c4` reported SUCCESS/RUNNING; public root returned HTTP 200. |
+| Production was left untouched | VERIFIED | Explicit `railway up --environment staging --service meritlane`; no production deployment command was run. |
+| Authenticated staging journeys | BLOCKED | Staging mail mode is `none`; deployment log says email is not configured. Need staging-only `RESEND_API_KEY` and `MERITLANE_MAIL_FROM` for a verified sender. |
+| Full desktop/tablet/mobile Talent and Company visual journey | NOT VERIFIED | Local browser checks cover route/auth/persistence and public/mobile basics. Hosted authenticated journeys and full route-by-route viewport checks remain. |
