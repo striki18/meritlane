@@ -411,7 +411,7 @@ async function myWork(root: HTMLElement, user: User, bridge: ConnectAppBridge, s
       ${liveHead('My work', 'Portfolio', 'Save your work privately, then choose which samples to show recruiters.', `<div class="ml-live-actions"><button type="button" class="ml-live-btn" data-action="add-work">Add work</button><button type="button" class="ml-live-btn alt" data-action="export-data">Export data</button></div>`)}
       <details class="ml-live-card" data-public>
         <summary style="cursor:pointer;font-weight:650">Share a portfolio on LinkedIn or with recruiters</summary>
-        <p>Choose up to six of your own documents. Exercise answers, assessment submissions and recordings stay private. Remove personal or confidential details first.</p>
+        <p>Choose up to six documents or saved practice samples. Preview the exact text first. Formal assessments, SQL answers and recordings stay private. Remove personal or confidential details first.</p>
         <div data-current></div>
         <label class="ml-live-field">Public name or alias<input class="ml-live-input" maxlength="100" data-byline></label>
         <div data-options></div>
@@ -439,8 +439,9 @@ async function myWork(root: HTMLElement, user: User, bridge: ConnectAppBridge, s
       current.replaceChildren()
       if (!data.token) return
       name.value = data.byline
+      const summary = data.samples?.map((s:any)=>esc(s.title)+' (v'+esc(s.version)+')').join(' / ')
       const url = location.origin + '/portfolio.html#' + data.token
-      current.innerHTML = `<div class="ml-live-actions"><a class="ml-live-btn alt" target="_blank" rel="noopener" href="${esc(url)}">View portfolio</a>
+      current.innerHTML = `<p data-live-samples>${summary ? "Shared now: "+summary : "No visible samples. Revoke this link or publish a new selection."}</p><div class="ml-live-actions"><a class="ml-live-btn alt" target="_blank" rel="noopener" href="${esc(url)}">View portfolio</a>
         <button type="button" class="ml-live-btn alt" data-copy>Copy link</button>
         <button type="button" class="ml-live-btn danger" data-stop>Revoke link</button></div>
         <input class="ml-live-input" aria-label="Portfolio link" readonly value="${esc(url)}">`
@@ -450,12 +451,12 @@ async function myWork(root: HTMLElement, user: User, bridge: ConnectAppBridge, s
       })
       current.querySelector('[data-stop]')!.addEventListener('click', () => save({action:'revoke'}))
     }
-    async function save(body: object) {
+    async function save(body: object, selectedSamples: any[] = []) {
       if (panel.hasAttribute('aria-busy')) return
       panel.setAttribute('aria-busy','true')
       try {
         const data = await api.portfolio(body)
-        show(data)
+        show(data.token ? {...data,samples:selectedSamples} : data)
         consent.checked = false
         result.textContent = data.token ? 'Portfolio published. Your new link is above.' : 'Link revoked.'
       } catch (err) { handleWorkError(err) }
@@ -465,6 +466,7 @@ async function myWork(root: HTMLElement, user: User, bridge: ConnectAppBridge, s
     name.oninput = () => { consent.checked = false }
     panel.ontoggle = async () => {
       if (!panel.open || panel.hasAttribute('aria-busy')) return
+      panel.setAttribute('aria-busy','true')
       publish.disabled = true
       consent.checked = false
       result.textContent = 'Loading samples…'
@@ -496,9 +498,10 @@ async function myWork(root: HTMLElement, user: User, bridge: ConnectAppBridge, s
             return
           }
           void save({action:'publish',byline:name.value,consent:'public-samples-v1',
-            items:selected.map((w:any)=>({versionId:w.version_id,title:w.title}))})
+            items:selected.map((w:any)=>({versionId:w.version_id,title:w.title}))}, selected)
         }
       } catch (err) { result.textContent = 'Could not load samples. Reopen to retry.'; handleWorkError(err) }
+      finally { panel.removeAttribute('aria-busy') }
     }
   }
   async function loadList(): Promise<void> {

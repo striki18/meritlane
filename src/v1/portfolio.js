@@ -29,31 +29,37 @@ export async function savePractice(env,session,attemptId) {
   return {id};
 }
 
-const samples = `SELECT s.title,v.version,v.content,
+const samples = `SELECT p.byline,p.published_at,s.title,v.version,v.content,
  CASE WHEN w.source_type='practice' AND v.version=1 THEN t.title END AS practice,
  CASE WHEN w.source_type='practice' AND v.version=1 THEN sub.submitted_at END AS submitted
- FROM portfolio_samples s
+ FROM portfolios p JOIN users u ON u.id=p.user_id AND u.status='active'
+ JOIN portfolio_samples s ON s.user_id=p.user_id
  JOIN work_versions v ON v.id=s.version_id
  JOIN work_items w ON w.id=v.item_id AND w.user_id=s.user_id
  LEFT JOIN submissions sub ON w.source_type='practice' AND sub.id=w.source_id
  LEFT JOIN attempts a ON a.id=sub.attempt_id AND a.user_id=w.user_id
  LEFT JOIN scenario_versions sv ON sv.id=a.scenario_id
  LEFT JOIN assessment_templates t ON t.id=sv.template_id
- WHERE s.user_id=? AND w.deleted_at IS NULL AND (w.source_type IS NULL OR w.source_type='practice') ORDER BY s.position`;
+ WHERE p.token=? AND w.deleted_at IS NULL AND (w.source_type IS NULL OR w.source_type='practice') ORDER BY s.position`;
 
 export async function readPortfolio(env,token) {
   if(typeof token!=='string'||!/^[a-f0-9]{64}$/.test(token)) return null;
   const db=applicationDB(env);
-  const publication=await getOne(db,`SELECT p.user_id,p.byline,p.published_at FROM portfolios p
-    JOIN users u ON u.id=p.user_id WHERE token=? AND u.status='active'`,token);
-  if(!publication) return null;
-  const items=await getAll(db,samples,publication.user_id);
-  return items.length ? {byline:publication.byline,published:publication.published_at,items} : null;
+  // Resolve link and samples in one snapshot so a replaced link cannot read its successor.
+  const rows=await getAll(db,samples,token);
+  if(!rows.length) return null;
+  const {byline,published_at:published}=rows[0];
+  return {byline,published,items:rows.map(({byline,published_at,...item})=>item)};
 }
 
 export async function managePortfolio(env,session,body) {
   const {id}=await requireUser(env,session),db=applicationDB(env);
-  if(!body) return await getOne(db,'SELECT token,byline FROM portfolios WHERE user_id=?',id)||{};
+  if(!body) {
+    const current=await getOne(db,'SELECT token,byline FROM portfolios WHERE user_id=?',id);
+    if(!current) return {};
+    const live=await readPortfolio(env,current.token);
+    return {...current,samples:live?.items.map(({title,version})=>({title,version}))??[]};
+  }
   const jobs=[statement(db,'DELETE FROM portfolios WHERE user_id=?',id)];
   if(body.action==='revoke'){
     await atomic(db,[...jobs,auditStatement(db,id,null,'portfolio_revoked','portfolio',id)]);

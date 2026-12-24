@@ -94,18 +94,26 @@ export function createBrevoMailer({apiKey, from, publicOrigin, fetchImpl = fetch
   const match = /^([^<>\r\n]+?)\s*<([^<>]+)>$/.exec(from || '');
   const email = (match?.[2] || from || '').trim();
   if (!/^[^\s<>@,]+@[^\s<>@,]+\.[^\s<>@,]+$/.test(email)) throw Error('Invalid MERITLANE_MAIL_FROM');
-  const sender = {email, ...(match ? {name: match[1].trim()} : {})};
   const origin = normalizeOrigin(publicOrigin);
+  if (!origin.startsWith('https://') || origin !== publicOrigin.replace(/\/$/, '')) {
+    throw Error('Brevo requires a canonical HTTPS origin without credentials, path or query');
+  }
+  const sender = {email, ...(match ? {name: match[1].trim()} : {})};
   return {
     mode: 'brevo',
     async send(message) {
       if (!message?.email) throw Error('Email recipient missing');
       const {subject, text} = messageForVerification(message, origin);
-      const response = await fetchImpl('https://api.brevo.com/v3/smtp/email', {
-        method: 'POST', redirect: 'error', signal: AbortSignal.timeout(15000),
-        headers: {'api-key': apiKey.trim(), 'content-type': 'application/json'},
-        body: JSON.stringify({sender, to: [{email: message.email}], subject, textContent: text}),
-      });
+      let response;
+      try {
+        response = await fetchImpl('https://api.brevo.com/v3/smtp/email', {
+          method: 'POST', redirect: 'error', signal: AbortSignal.timeout(15000),
+          headers: {'api-key': apiKey.trim(), 'content-type': 'application/json'},
+          body: JSON.stringify({sender, to: [{email: message.email}], subject, textContent: text}),
+        });
+      } catch {
+        throw Error('Email delivery could not be confirmed. Check your inbox before retrying.');
+      }
       if (response.status !== 201) throw Error('Email delivery failed (provider status ' + response.status + ')');
       if (!(await response.json().catch(() => null))?.messageId) throw Error('Email acceptance not confirmed');
     },

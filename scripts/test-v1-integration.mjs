@@ -2,7 +2,9 @@ import assert from 'node:assert/strict';
 import {spawn} from 'node:child_process';
 import {mkdtempSync,readdirSync,readFileSync,rmSync} from 'node:fs';
 import {tmpdir} from 'node:os';import {join} from 'node:path';
-import {openLocalApplication} from './local/sqlite-adapter.mjs';
+import {openLocalApplication,sqliteAdapter} from './local/sqlite-adapter.mjs';
+import {recoveryDrill} from './local/recovery-drill.mjs';
+import {readPortfolio} from '../src/v1/portfolio.js';
 const temp=mkdtempSync(join(tmpdir(),'meritlane-integration-')),port=18789,origin='http://127.0.0.1:'+port;
 const server=spawn(process.execPath,['scripts/local/server.mjs'],{env:{...process.env,MERITLANE_LOCAL_DATA:temp,PORT:String(port)},stdio:['ignore','pipe','pipe']});
 try{
@@ -24,8 +26,19 @@ try{
  const current=await call(a,'portfolio',publication);
  assert.equal((await req('portfolio/view',old)).status,404);
  assert.equal((await req('portfolio/view',current)).data.items[0].content,'Initial research');
+ assert.deepEqual((await call(a,'portfolio')).samples,[{title:'Sequence',version:1}]);
+ await recoveryDrill(temp,async db=>{
+   const env={APP_DB:sqliteAdapter(db)};
+   assert.equal(await readPortfolio(env,old.token),null);
+   assert.equal((await readPortfolio(env,current.token)).items[0].content,'Initial research');
+ });
+ await call(a,'portfolio',{action:'revoke'});
+ await recoveryDrill(temp,async db=>{
+   assert.equal(await readPortfolio({APP_DB:sqliteAdapter(db)},current.token),null);
+ });
+ const replacement=await call(a,'portfolio',publication);
  await call(a,'work/'+sample.id+'/delete',{});
- assert.equal((await req('portfolio/view',current)).status,404);
+ assert.equal((await req('portfolio/view',replacement)).status,404);
  const profile=await call(a,'profile',{headline:'SDR candidate',interests:['SDR'],discoverable:true});
  assert.equal((await call(b,'hiring/'+org.id+'/discover')).length,1);
  assert.equal((await call(b,'hiring/'+org.id+'/evidence?candidate='+encodeURIComponent(profile.pseudonym))).length,0);

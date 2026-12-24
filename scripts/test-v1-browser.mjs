@@ -133,6 +133,7 @@ try{
   assert.ok(await visitor.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
   await page.reload();
   await page.locator('[data-public] summary').click();
+  await page.locator('[data-live-samples]').filter({hasText:'Shared now: SDR sequence (v1)'}).waitFor({timeout:5000});
   await page.locator('[data-stop]').click();
   await page.getByText('Link revoked.',{exact:true}).waitFor();
   await visitor.reload();
@@ -168,6 +169,8 @@ try{
   await visitor.getByText(/Matched to original practice submission/).waitFor({timeout:5000});
   const proof=await visitor.locator('article').innerText();
   assert.ok(proof.includes(workflow));
+  const originalViewport=page.viewportSize();
+  await page.setViewportSize({width:390,height:844});
   await act('edit-work');
   const editor=page.locator('dialog textarea');
   assert.ok((await editor.inputValue()).includes(workflow));
@@ -180,8 +183,11 @@ try{
   assert.ok((await visitor.locator('article').innerText()).includes(workflow));
   await page.locator('[data-public] summary').click();
   assert.doesNotMatch(proof,/SELECT l.id|submittedBy|rubricId|fixtureId|@example/);
+  await page.locator('[data-live-samples]').filter({hasText:'(v1)'}).waitFor({timeout:5000});
+  assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),'Mobile sharing overflow');
   await page.locator('[data-stop]').click();
   await page.getByText('Link revoked.',{exact:true}).waitFor();
+  await page.setViewportSize(originalViewport);
   await visitor.reload();
   await visitor.getByText(/Portfolio unavailable/).waitFor();
   await visitor.close();

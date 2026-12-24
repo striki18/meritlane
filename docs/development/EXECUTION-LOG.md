@@ -45,3 +45,11 @@ VERIFIED — build, TypeScript, test:v11, test:v1:browser, test-deployment.mjs a
 - Final regression after verified-company sharing and admin review changes: `npm run test:v11` passed all service/API suites, including backup/restore and the full local HTTP journey. `npm run test:v1:browser` passed local route, auth and persistence checks for all 22 Talent and 13 Company routes. `npm run build:frontend`, TypeScript no-emit, JavaScript syntax checks and `git diff --check` passed; the frontend bundle-size warning remains.
 - The local Work flow now lists verified companies and requires exact-version consent; admins can approve/reject company verification requests. Hosted testing of these new paths remains pending staging deployment and legitimate email delivery.- Pushed commit `2c969cf389e6fe6a690aa767e44d29677ad25b9d` to `origin/codex/frontend-integration` with no divergence. Deployed that exact tested tree to Railway staging deployment `4dea3979-dcef-4676-b116-1fd3ab1536c4`; Railway reports SUCCESS/RUNNING. `https://meritlane-staging.up.railway.app/` returns HTTP 200 and the built app. Production was not deployed or changed.
 - Staging authentication is still BLOCKED: container logs report email delivery is not configured. The staging environment has `MERITLANE_MAIL_MODE=none`; `RESEND_API_KEY` and `MERITLANE_MAIL_FROM` are absent. Need a Resend key and verified sender configured only in staging before authenticated hosted journeys can proceed.
+
+## Serv00 preparation from cb122a5
+
+Clean initial codex/frontend-integration. Local only. Bound public samples to their publication token in one read, showed shared versions in My Work, restricted Brevo origins and sanitized network failures. Added disposable host and recovery probes.
+
+VERIFIED npm run build:frontend, npm run test:v11, node scripts/test-v1-browser.mjs, node scripts/test-brevo.mjs and node scripts/local/host-preflight.mjs. Isolated build and browser runs used a temporary copy with local dependencies and local-file mail. Browser widths included 390, 768 and 1280. Mobile edit and revoke ran at 390. Standalone ffmpeg and ffprobe were unavailable on PATH. Current audio inspection uses container checks, not full decoding.
+
+BLOCKED hosted checks and live email. No external deployment or paid resources. See SERV00-PREFLIGHT.md and agent-checklists/serv00-prep.md.

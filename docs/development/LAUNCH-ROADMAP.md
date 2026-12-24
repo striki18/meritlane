@@ -59,3 +59,9 @@ The product goal is a professional ecosystem that helps Talent learn, practise, 
 Keep Railway as the current production host and use the isolated Railway staging environment for the first hosted preview. ChatGPT Sites can host a static site or Cloudflare Worker using D1/R2, but MeritLane currently depends on a Node HTTP server, a persistent application SQLite database, local file objects, child-process SQL isolation and native runtime services. Replacing those with Worker and D1/R2 adapters is a separate migration. Do not route traffic or move production data until a separate backend/data migration has passed staging tests and restore checks.
 
 GitHub remains the code source of truth. Railway source auto-deploy was not enabled because Railway sources apply at service level across environments; an accidental branch push could affect production. After pushing a reviewed commit, deploy that exact commit to staging explicitly and record its SHA.
+
+## Local qualification while hosting approval is pending
+
+VERIFIED locally on Node 24.18.0, Windows x64. The frontend build, 14 test:v11 suites, browser suite, simulated Brevo transport and host preflight passed. Browser coverage includes private GTM practice, published versions, mobile editing and revocation. A restored synthetic database served the selected version and rejected replaced and revoked tokens at the respective snapshot times. Missing and same-size damaged file tests ran separately.
+
+BLOCKED on actual host approval, verified sender and private staging configuration. Follow [Serv00 qualification](SERV00-PREFLIGHT.md). Keep existing hosting unchanged. Require live delivery, restart, measured capacity and encrypted off-host recovery before any pilot.
