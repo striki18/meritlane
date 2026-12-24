@@ -1,5 +1,11 @@
 # MeritLane V1 Launch Roadmap
 
+## Current staging checkpoint superseding earlier deployment notes
+
+Staging runs b128b11. Mail mode is automatic. Save the verified sender and sending key together. Test two inboxes, company review, consent, shortlist, pipeline and revocation. Repeat responsive checks with populated hosted accounts.
+
+For a single writer, set MERITLANE_RECOVERY_DRILL=1 before startup to check a temporary SQLite restore and compare object bytes. Remove the flag afterwards. The first hosted drill passed with zero objects. Retained off-host backups and recovery with populated data remain NOT VERIFIED.
+
 Updated: 2026-12-24
 
 The product goal is a professional ecosystem that helps Talent learn, practise, prove ability, build a portfolio and reach hiring opportunities while giving Companies clear evidence and a permissioned hiring workflow.

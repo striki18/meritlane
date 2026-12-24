@@ -1,5 +1,13 @@
 # MeritLane V1 Launch Execution Log
 
+## Staging recovery and mail follow-up
+
+- VERIFIED — 150f652 differed from 2c969cf only in docs. Deployed Git archive b128b11e9d02fb6d17673824694454ba4895625e to staging as 81f96c6d-2a0b-4a1d-aa89-51c5dae44ec2. Railway reported SUCCESS. A transient 502 cleared and two health checks returned ok.
+- VERIFIED — removed the staging mail override. The deployment test initially failed on an unverified employer. It now uses a separate local reviewer and passed with mock Resend, sharing, discovery, shortlist and pipeline persistence after restart.
+- VERIFIED — staging recovery drill restored SQLite to temporary storage and passed integrity and foreign key checks. Zero objects available. Removed the drill flag. No backup retained.
+- VERIFIED — temporary Playwright width checks found no document overflow on 35 local authenticated routes at 390, 768 and 1280 pixels. Staging homepage navigation passed at those widths.
+- BLOCKED — both staging mail settings absent. Hosted accounts and real delivery await sender, key and two accessible test inboxes.
+
 ## 2026-12-24
 
 - Verified repository `C:\Users\veto\Documents\MeritLane`, branch `codex/frontend-integration`, initial HEAD `a3200d0dcf29f65521aa4136383ed093a43c2c2e`, initially clean.
