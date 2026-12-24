@@ -1,3 +1,4 @@
+import {talentHome} from './talentHome'
 import type { Api, ConnectAppBridge, User } from './types'
 import {
   applyShellIdentity, authErrorOf, esc, fmtDate, handleRouteError, liveErrorBox, liveHead, liveMain,
@@ -93,13 +94,9 @@ async function talentDashboard(root: HTMLElement, user: User, bridge: ConnectApp
     const notifications = settledValue<any[]>(results, 8) || []
 
     const assessments = Array.isArray(progress.assessments) ? progress.assessments : []
-    const learning = Array.isArray(progress.learning) ? progress.learning : []
     const reviewed = assessments.filter((a: any) => a.state === 'evaluated').length
-    const totalModules = paths.reduce((n, p) => n + (Array.isArray(p.modules) ? p.modules.length : 0), 0)
-    const activeModules = paths.reduce((n, p) => n + (Array.isArray(p.modules) ? p.modules.filter((m: any) => m.state).length : 0), 0)
     const pendingIntros = intros.filter((i: any) => i.status === 'pending')
 
-    const card = (title: string, body: string, actions: string) => `<div class="ml-live-card"><div class="ml-live-row"><p class="ml-live-section-title">${esc(title)}</p></div>${body}<div class="ml-live-actions">${actions}</div></div>`
 
     const introHtml = intros.length
       ? `<div class="ml-live-stack">${intros.map((i: any) => `
@@ -124,38 +121,29 @@ async function talentDashboard(root: HTMLElement, user: User, bridge: ConnectApp
       ? `<div class="ml-live-list">${notifications.slice(0, 5).map((n: any) => `<li><span>${esc(n.title || n.type || n.kind || 'Notification')} ${n.body || n.message ? '· ' + esc(n.body || n.message) : ''}</span><span class="ml-live-muted">${esc(fmtDate(n.created_at || n.at))}</span></li>`).join('')}</div>`
       : `<div class="ml-live-empty">No notifications.</div>`
 
+    const dashboard = {paths,profile,practice,comps,work,assessments,reviewed}
+    const preferred = localStorage.getItem('ml-industry-track')
+    const started = (id:string)=>paths.find(p=>p.track===id)?.modules?.filter((m:any)=>m.state).length??0
+    const track = preferred==='gtm'||preferred==='sdr'?preferred:started('gtm')>started('sdr')?'gtm':'sdr'
     const html = `
-      ${liveHead('Talent workspace', `Welcome back, ${profile?.pseudonym || user.email}`, 'Your learning, practice, competition and work activity in one place.', `<div class="ml-live-actions"><button type="button" class="ml-live-btn alt" data-action="go" data-href="/workspace/settings">Account settings</button>${signOutButtonHtml()}</div>`)}
-      <div class="ml-live-grid">
-        ${card('Profile',
-          `<p class="ml-live-muted">${esc(profile?.headline || 'No headline yet. Add one in your profile settings.')}</p>
-           <div class="ml-live-row"><span class="ml-live-muted">Pseudonym: ${esc(profile?.pseudonym || '—')}</span><span class="ml-live-pill ${profile?.discoverable ? 'ok' : 'warn'}">${profile?.discoverable ? 'Discoverable' : 'Hidden from companies'}</span></div>`,
-          `<button type="button" class="ml-live-btn alt" data-action="go" data-href="/workspace/profile">View profile</button><button type="button" class="ml-live-btn" data-action="go" data-href="/workspace/settings">Edit profile</button>`)}
-        ${card('Learning',
-          `<p class="ml-live-muted">${paths.length} learning paths · ${activeModules} of ${totalModules} modules started or assessed.</p>`,
-          `<button type="button" class="ml-live-btn" data-action="go" data-href="/workspace/learn">Open Learn</button>`)}
-        ${card('Practice',
-          `<p class="ml-live-muted">${practice.length} practice assessments available. Attempts are scored against a published rubric.</p>`,
-          `<button type="button" class="ml-live-btn" data-action="go" data-href="/workspace/practice">Open Practice</button>`)}
-        ${card('Compete',
-          `<p class="ml-live-muted">${comps.length} open challenge${comps.length === 1 ? '' : 's'} available to your account. Submissions are judged on the work itself.</p>`,
-          `<button type="button" class="ml-live-btn" data-action="go" data-href="/workspace/compete">Open Compete</button>`)}
-        ${card('My work',
-          work.length ? `<div class="ml-live-list">${work.slice(0, 3).map((w: any) => `<li><span>${esc(w.title || 'Untitled')}</span><span class="ml-live-muted">v${esc(w.version ?? 1)}</span></li>`).join('')}</div>` : `<div class="ml-live-empty">No work items yet.</div>`,
-          `<button type="button" class="ml-live-btn" data-action="go" data-href="/workspace/work">Open My work</button>`)}
-        ${card('My progress',
-          `<p class="ml-live-muted">${assessments.length} assessment attempt${assessments.length === 1 ? '' : 's'} · ${reviewed} evaluated · ${learning.length} learning module record${learning.length === 1 ? '' : 's'}.</p>`,
-          `<button type="button" class="ml-live-btn" data-action="go" data-href="/workspace/progress">Open My progress</button>`)}
-      </div>
-      <div class="ml-live-card">
+      <div data-home>${talentHome(dashboard,track)}</div>
+      ${intros.length ? `<div class="ml-live-card">
         <div class="ml-live-row"><p class="ml-live-section-title">Introductions</p><span class="ml-live-pill ${pendingIntros.length ? 'warn' : ''}">${pendingIntros.length} pending</span></div>
         ${introHtml}
-      </div>
+      </div>` : ''}
       ${invitationHtml ? `<div class="ml-live-card"><p class="ml-live-section-title">Assessment invitations</p>${invitationHtml}</div>` : ''}
-      <div class="ml-live-card"><p class="ml-live-section-title">Recent notifications</p>${notificationHtml}</div>
+      ${notifications.length ? `<div class="ml-live-card"><p class="ml-live-section-title">Recent notifications</p>${notificationHtml}</div>` : ''}
       ${results.some((r) => r.status === 'rejected') ? `<div class="ml-live-error">Some dashboard sections could not be loaded: ${results.filter((r) => r.status === 'rejected').map((r: any) => esc(r.reason?.message || 'request failed')).join('; ')}</div>` : ''}
     `
     liveMain(root, html)
+    const home=main.querySelector<HTMLElement>('[data-home]')!
+    home.onclick=event=>{
+      const choice=(event.target as HTMLElement).closest<HTMLElement>('[data-track]')?.dataset.track
+      if(choice!=='gtm'&&choice!=='sdr')return
+      localStorage.setItem('ml-industry-track',choice)
+      home.innerHTML=talentHome(dashboard,choice)
+      home.querySelector<HTMLButtonElement>('[data-track="'+choice+'"]')?.focus({preventScroll:true})
+    }
   }
 
   main.addEventListener('click', (event) => {

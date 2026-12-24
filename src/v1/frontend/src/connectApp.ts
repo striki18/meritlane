@@ -30,6 +30,43 @@ export function connectApp(root: HTMLElement, path: string, user: User | null, b
 
   // Strip demo badges/disclaimers and fake shell identities everywhere.
   cleanShell(root)
+  if (zone === 'public') {
+    root.querySelectorAll('nav[aria-label="Primary"] a[href="/how-it-works"]').forEach(a => a.remove())
+    for (const link of root.querySelectorAll<HTMLAnchorElement>('header a[href="/get-started"]')) {
+      if (link.textContent?.trim() !== 'Sign in') continue
+      link.href = '/workspace'
+      if (user) link.textContent = 'My workspace'
+      else {
+        link.dataset.returning = 'true'
+        link.setAttribute('aria-haspopup', 'dialog')
+      }
+    }
+    const actions = root.querySelector('header a[href="/get-started"]')?.parentElement
+    const menu = root.querySelector('nav[aria-label="Primary"]')?.parentElement
+    if (actions && menu && !menu.querySelector('[data-mobile-auth]')) {
+      const mobile = actions.cloneNode(true) as HTMLElement
+      mobile.dataset.mobileAuth = 'true'
+      mobile.className = 'flex items-center gap-2 sm:hidden'
+      menu.append(mobile)
+    }
+    if (path === '/get-started') {
+      const main = root.querySelector('main')!
+      const heading = main.querySelector('h1')!
+      heading.textContent = 'What would you like to do first?'
+      for (const p of main.querySelectorAll('p')) {
+        const text = p.textContent?.trim() ?? ''
+        if (text.startsWith('Choose the Talent workspace')) p.textContent = 'Start building work you can share with recruiters, or set up a hiring workspace for your team.'
+        if (text === 'Sign in and account creation') p.textContent = user ? 'Your account' : 'One account for both workspaces'
+        if (text.startsWith('Sign-in creates')) p.textContent = user ? 'Company tools depend on your organisation permissions.' : 'Verify your email to save your progress. Company tools require the appropriate organisation permissions.'
+      }
+      for (const link of main.querySelectorAll<HTMLAnchorElement>('a[href="/workspace"],a[href="/company"]')) {
+        const talent = link.pathname === '/workspace'
+        if (talent) link.href = '/workspace/learn'
+        link.dataset.start = talent ? 'Start learning' : 'Open company workspace'
+        link.textContent = link.dataset.start
+      }
+    }
+  }
   markActiveNav(root, path, zone)
   bindLinkInterception(root, signal, user, bridge)
   wireResponsiveMenu(root, signal)

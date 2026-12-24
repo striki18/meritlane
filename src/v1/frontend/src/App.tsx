@@ -15,6 +15,13 @@ const pageFile = (path: string) => `./reference/pages/${path === '/' ? 'home' : 
 
 export function resolveFragment(path: string): string | undefined {
   const exact = fragments[pageFile(path)]
+  if (path === '/about' && exact) {
+    // Reuse the original six steps and preserve the full guide for existing links.
+    const guide = fragments[pageFile('/how-it-works')]
+    const steps = guide.match(/<section\b[\s\S]*?<\/section>/g)?.find(s => s.includes('Six steps from learning'))
+    if (steps) return exact.replace(/<section\b[\s\S]*?<\/section>/g, section =>
+      section.includes('Four lanes, one continuous record.') ? steps.replace('The ecosystem', 'How it works') : section)
+  }
   if (exact) return exact
   if (/^\/company\/talent\/[^/]+$/.test(path)) return fragments['./reference/pages/company__talent__aarav-mehta.html']
   if (/^\/workspace\/learn\/[^/]+$/.test(path)) return fragments['./reference/pages/workspace__learn__sdr-foundations.html']
@@ -252,13 +259,19 @@ export default function App() {
             <div><p className="replica-kicker">MERITLANE</p><h2 id="dialog-title">{panel.title}</h2></div>
             <button className="replica-secondary" type="button" aria-label="Close dialog" disabled={panelBusy} onClick={() => setPanel(null)}>×</button>
           </header>
-          {panel.description && <p className="replica-description">{panel.description}</p>}
+          {(panel.description || panel.authForm) && <p className="replica-description">{panel.description || panel.authForm?.description}</p>}
           {panel.content !== undefined && <pre className="replica-pre">{panel.content}</pre>}
           {panel.lines?.length ? <ul className="replica-lines">{panel.lines.map((line, index) => <li key={`${index}-${line}`}>{line}</li>)}</ul> : null}
           {panelError && <div className="replica-error" role="alert">{panelError}</div>}
           {panelResult && <p className="replica-result" role="status">{panelResult}</p>}
           {panel.authForm && (
             <div className="replica-form">
+              {panel.from?.hasAttribute('data-returning') && <label><span>Open after sign-in</span>
+                <select className="ml-live-input" name="destination" defaultValue="/workspace">
+                  <option value="/workspace">Talent workspace</option>
+                  <option value="/company">Company workspace</option>
+                </select>
+              </label>}
               <label><span>{panel.authForm.emailLabel}</span>
                 <input name="email" type="email" required autoComplete="email" />
               </label>
@@ -277,8 +290,11 @@ export default function App() {
                 const res = await authVerify(input.value.trim())
                 setUser(res.user)
                 setNotice('Signed in.')
-                if (panel.targetPath) {
-                  window.history.pushState(null, '', panel.targetPath)
+                const choice = dialog.current?.querySelector<HTMLSelectElement>('select[name="destination"]')
+                const destination = choice?.value === '/company' ? '/company' : panel.targetPath
+                if (destination) {
+                  window.history.pushState(null, '', destination)
+                  window.scrollTo(0, 0)
                   setPath(pathname())
                 }
                 setPanel(null); setPanelError(''); setPanelResult('')

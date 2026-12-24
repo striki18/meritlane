@@ -83,6 +83,7 @@ async function learnDetail(root: HTMLElement, path: string, bridge: ConnectAppBr
   const { apiClient: api, announce, open } = bridge
   const main = (root.querySelector('main') ?? root) as HTMLElement
   const rawId = decodeURIComponent(path.split('/')[3] || '')
+  let requestedLesson = new URLSearchParams(location.search).get('lesson')
   let paths: any[] = []
   let target: any = null
 
@@ -173,6 +174,11 @@ async function learnDetail(root: HTMLElement, path: string, bridge: ConnectAppBr
           </div>`).join('') : `<div class="ml-live-empty">This path has no modules yet.</div>`}
       </div>
     `)
+    if(requestedLesson) {
+      const lesson=Array.from(main.querySelectorAll<HTMLButtonElement>('[data-module]')).find(b=>b.dataset.module===requestedLesson)
+      requestedLesson=null
+      lesson?.click()
+    }
   }
 
   try {

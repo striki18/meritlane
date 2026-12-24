@@ -57,3 +57,7 @@ BLOCKED hosted checks and live email. No external deployment or paid resources. 
 ## Industry learning, standards and usage privacy
 
 From c931cb3, clean branch. Added one shared catalogue, 13 listening windows, six dated Pulse cards, corroboration checks and persisted review evidence, admin-only meter and CSV. Removed raw usage data and planner access from candidate responses. Tested build, browser suite and all 14 test:v11 suites in an isolated copy. New checks cover track switching, 390px overflow, session permissions, CSV, single-source rejection and two-source publication. No real provider calls or hosted deployments. Publisher chapter markers reviewed, playback alignment NOT VERIFIED. See agent-checklists/industry.md.
+
+## Workspace entry and navigation
+
+From 0ec1c90, clean baseline. Separated returning sign-in and first activity selection, added mobile access and moved the six steps under About. Reworked Talent home around the next lesson, measured progress, private portfolio and track selection. Browser tests exercised the dialog, mobile menu, history, lesson and two signed-in tracks. Build, test:v11, browser acceptance and diff checks passed. Two-session launcher tested on an isolated port to avoid interrupting the active preview. No shared authentication override or hosted deployment.

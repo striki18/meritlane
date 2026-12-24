@@ -75,6 +75,45 @@ try{
     await page.locator('main h1').waitFor();
   }
 
+  // Returning users sign in from the current page. New users choose a first task.
+  await page.getByRole('button',{name:'Open menu'}).click();
+  const header=page.locator('header').first();
+  await header.getByRole('link',{name:'Sign in',exact:true}).click({timeout:4000});
+  const dialog=page.getByRole('dialog');
+  await dialog.getByLabel('Open after sign-in').waitFor({timeout:4000});
+  assert.equal(page.url(),origin+'/');
+  await page.keyboard.press('Escape');
+  if(await menu.isVisible())await menu.click();
+  await header.getByRole('link',{name:'Get started',exact:true}).click();
+  await page.getByRole('heading',{name:'What would you like to do first?'}).waitFor({timeout:4000});
+  await page.getByRole('link',{name:'Start learning',exact:true}).click();
+  await dialog.getByRole('heading',{name:'Start learning'}).waitFor({timeout:4000});
+  await page.keyboard.press('Escape');
+  await page.goBack();
+  await page.setViewportSize({width:1280,height:900});
+  const primary=page.getByRole('navigation',{name:'Primary'});
+  assert.equal(await primary.getByText('How it works').count(),0);
+  await primary.getByText('About',{exact:true}).click();
+  await page.getByText('Six steps from learning a skill to being hired on it.').waitFor({timeout:4000});
+  await header.getByRole('link',{name:'Sign in',exact:true}).click();
+  await dialog.getByLabel('Email address').fill('returning@example.invalid');
+  await dialog.getByText('Request verification').click();
+  await dialog.getByText(/local test outbox/).waitFor({timeout:4000});
+  await dialog.getByLabel('Verification token').fill(await readToken());
+  await dialog.getByText('Verify and sign in').click();
+  await page.waitForURL(origin+'/workspace',{timeout:5000});
+  await page.locator('[data-track="gtm"]').click({timeout:5000});
+  await page.getByText('Eligible outbound list',{exact:true}).waitFor({timeout:4000});
+  await page.setViewportSize({width:390,height:844});
+  assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),'Workspace overflow');
+  await page.locator('.th-feature a').click();
+  await page.locator('dialog textarea').waitFor({timeout:5000});
+  await page.keyboard.press('Escape');
+  await page.goBack();
+  await page.locator('[data-track="gtm"][aria-pressed="true"]').waitFor({timeout:5000});
+  await page.getByRole('button',{name:'Sign out',exact:true}).last().click();
+  await page.waitForURL(origin+'/',{timeout:5000});
+
   // ============ MODERN WORKSPACE ROUTE COVERAGE / COMPANY SETUP ============
   await page.setViewportSize({width:1280,height:900});
   await signInModern('/company','company-pilot@example.invalid');

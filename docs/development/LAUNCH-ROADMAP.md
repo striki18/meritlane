@@ -73,3 +73,7 @@ Use Learn on /workspace/learn for the track selector, Learn from the Best and In
 Maintain four streams covering interviews, social posts, benchmarks and hiring evidence. The source owner identifies the underlying research or speaker. Treat reposts and syndicated studies as one owner. A change to an existing assessment rubric needs review.sourceIds and review.reason at offline publication. Record evidence with the rubric version. An editor must confirm independence, scope and relevance. No automatic rubric updates. Reserve the MeritLane standard badge for a formally reviewed, published standard. No such claim is seeded.
 
 Under /v1/ use Admin for the internal library and AI Usage Meter. CSV exports the current page of up to 100 requests. Requested and provider-reported models are separate. Missing provider details remain unknown. Quotas are configured rolling daily limits, not external account balances. Automatic gateway retries are zero under the current single-dispatch policy. Test with synthetic providers only until verified free provider approval.
+
+## Entry experience
+
+Returning users can choose their destination at sign-in. New users can start in Learn or Company. Keep old guide links working and show the six steps under About. Preview access remains local. Hosted accounts must authenticate through verified email or a future trusted identity provider. Never grant implicit roles across environments.

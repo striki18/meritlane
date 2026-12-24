@@ -133,7 +133,7 @@ export type ShellIdentity = {
 
 /** Applies live account/organisation values to the recovered header/sidebar shell. */
 export function applyShellIdentity(root: HTMLElement, identity: ShellIdentity): void {
-  const pseudo = identity.pseudonym || identity.email || 'Your account'
+  const pseudo = /^Candidate [a-f0-9]{8,}$/i.test(identity.pseudonym || '') ? 'My account' : identity.pseudonym || identity.email || 'Your account'
   const email = identity.email || ''
   const orgName = identity.orgName || 'Your organisation'
   const role = identity.roleLabel || 'Member'
@@ -227,9 +227,11 @@ export function bindLinkInterception(root: HTMLElement, signal: AbortSignal, use
     if (isWorkspace && !user) {
       event.preventDefault()
       bridge.open({
-        title: 'Sign in to MeritLane',
+        title: link.dataset.start || 'Sign in to MeritLane',
         authForm: {
-          description: 'Enter your email address to receive a one-time verification code.',
+          description: link.dataset.start
+            ? 'Verify your email to create your account or continue with an existing one.'
+            : 'Use the email you signed up with. We’ll send a one-time code.',
           emailLabel: 'Email address',
           tokenLabel: 'Verification token',
           requestButton: 'Request verification',
