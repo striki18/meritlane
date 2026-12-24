@@ -65,3 +65,11 @@ GitHub remains the code source of truth. Railway source auto-deploy was not enab
 VERIFIED locally on Node 24.18.0, Windows x64. The frontend build, 14 test:v11 suites, browser suite, simulated Brevo transport and host preflight passed. Browser coverage includes private GTM practice, published versions, mobile editing and revocation. A restored synthetic database served the selected version and rejected replaced and revoked tokens at the respective snapshot times. Missing and same-size damaged file tests ran separately.
 
 BLOCKED on actual host approval, verified sender and private staging configuration. Follow [Serv00 qualification](SERV00-PREFLIGHT.md). Keep existing hosting unchanged. Require live delivery, restart, measured capacity and encrypted off-host recovery before any pilot.
+
+## Industry evidence and learning
+
+Use Learn on /workspace/learn for the track selector, Learn from the Best and Industry Pulse / Benchmarks. The single editorial catalogue lives in src/v1/industry.js. Its eight SDR and five GTM segments link to publisher episodes. Use publisher chapter starts, original short summaries and 60 to 90 second windows. Default recommended_clip_count is 5 with a lower bound of 3 and no padding. Check audio alignment, availability and regional access before release. Dates marked Reviewed indicate the review date of undated material.
+
+Maintain four streams covering interviews, social posts, benchmarks and hiring evidence. The source owner identifies the underlying research or speaker. Treat reposts and syndicated studies as one owner. A change to an existing assessment rubric needs review.sourceIds and review.reason at offline publication. Record evidence with the rubric version. An editor must confirm independence, scope and relevance. No automatic rubric updates. Reserve the MeritLane standard badge for a formally reviewed, published standard. No such claim is seeded.
+
+Under /v1/ use Admin for the internal library and AI Usage Meter. CSV exports the current page of up to 100 requests. Requested and provider-reported models are separate. Missing provider details remain unknown. Quotas are configured rolling daily limits, not external account balances. Automatic gateway retries are zero under the current single-dispatch policy. Test with synthetic providers only until verified free provider approval.

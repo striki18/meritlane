@@ -7,8 +7,9 @@ const parse=JSON.parse;
 const json=canonicalJson;
 const bounded=(s,n=12000)=>typeof s==='string'&&s.trim().length>0&&s.length<=n;
 export const SDR_COMPETENCIES=['market understanding','ICP interpretation','account research','lead research','data quality','prioritization','trigger identification','personalization','cold email','cold calling','discovery','qualification','objection handling','follow-up','CRM discipline','pipeline math','judgement and ethics','handoff'];
+import {requireEvidence} from './industry.js';
 // Bank publication is an offline trusted operator operation, never a candidate endpoint.
-export async function publishVersion(env,{templateId,track,level,title,version,visibility,brief,spec,rubric,fixtures}){
+export async function publishVersion(env,{templateId,track,level,title,version,visibility,brief,spec,rubric,fixtures,review}){
  const db=applicationDB(env),now=utcNow();
  check(['sdr','gtm'].includes(track),'Archived track');check(bounded(title,120)&&Number.isInteger(level)&&level>=1&&level<=10&&Number.isInteger(version)&&version>0,'Invalid template');
  check(['practice','formal'].includes(visibility)&&Array.isArray(spec.personas)&&Array.isArray(rubric.dimensions)&&rubric.dimensions.length>0,'Invalid assessment contract');
@@ -22,7 +23,13 @@ export async function publishVersion(env,{templateId,track,level,title,version,v
  check(rubric.dimensions.every(d=>d.method==='qualitative'||brief.tasks.some(t=>t.id===d.task)),'Objective check must target a deliverable');
  const scenario=randomId(),rubricId=randomId(),fixtureId=randomId(),safeBrief={...brief,personas:spec.personas.map(({id,public:description})=>({id,description})),minutes:spec.minutes,requiredCalls:spec.personas.length,rubric:{pass:rubric.pass,dimensions:rubric.dimensions.map(({id,competency,weight,anchor,method})=>({id,competency,weight,anchor,method}))},retryLimits:spec.personas.map(p=>({id:p.id,limit:p.variants?.length??0}))};
  const source=json({brief:safeBrief,spec}),r=json(rubric),f=json(fixtures);
- await atomic(db,[statement(db,'INSERT INTO assessment_templates VALUES(?,?,?,?,?) ON CONFLICT(id) DO NOTHING',templateId,track,level,title,now),statement(db,'INSERT INTO scenario_versions VALUES(?,?,?,?,?,?,?,?)',scenario,templateId,version,visibility,json(safeBrief),json(spec),await hashText(source),now),statement(db,'INSERT INTO rubric_versions VALUES(?,?,?,?,?)',rubricId,scenario,r,await hashText(r),now),statement(db,'INSERT INTO fixture_versions VALUES(?,?,?,?,?)',fixtureId,scenario,f,await hashText(f),now)]);
+ const prior=await getOne(db,`SELECT t.track,r.rubric FROM scenario_versions s
+   JOIN assessment_templates t ON t.id=s.template_id JOIN rubric_versions r ON r.scenario_id=s.id
+   WHERE s.template_id=? ORDER BY s.version DESC LIMIT 1`,templateId);
+ check(!prior||prior.track===track,'Template track mismatch');
+ const evidence=prior&&prior.rubric!==r ? requireEvidence(track,review) : null;
+ await atomic(db,[statement(db,'INSERT INTO assessment_templates VALUES(?,?,?,?,?) ON CONFLICT(id) DO NOTHING',templateId,track,level,title,now),statement(db,'INSERT INTO scenario_versions VALUES(?,?,?,?,?,?,?,?)',scenario,templateId,version,visibility,json(safeBrief),json(spec),await hashText(source),now),statement(db,'INSERT INTO rubric_versions VALUES(?,?,?,?,?)',rubricId,scenario,r,await hashText(r),now),statement(db,'INSERT INTO fixture_versions VALUES(?,?,?,?,?)',fixtureId,scenario,f,await hashText(f),now),
+   ...(evidence?[statement(db,'INSERT INTO rubric_reviews VALUES(?,?,?)',rubricId,json(evidence),now)]:[])]);
  return {scenario,rubricId,fixtureId};
 }
 async function user(env,session){const u=await sessionUser(env,session);check(u,'Authentication required');return u}

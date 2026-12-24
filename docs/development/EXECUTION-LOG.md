@@ -53,3 +53,7 @@ Clean initial codex/frontend-integration. Local only. Bound public samples to th
 VERIFIED npm run build:frontend, npm run test:v11, node scripts/test-v1-browser.mjs, node scripts/test-brevo.mjs and node scripts/local/host-preflight.mjs. Isolated build and browser runs used a temporary copy with local dependencies and local-file mail. Browser widths included 390, 768 and 1280. Mobile edit and revoke ran at 390. Standalone ffmpeg and ffprobe were unavailable on PATH. Current audio inspection uses container checks, not full decoding.
 
 BLOCKED hosted checks and live email. No external deployment or paid resources. See SERV00-PREFLIGHT.md and agent-checklists/serv00-prep.md.
+
+## Industry learning, standards and usage privacy
+
+From c931cb3, clean branch. Added one shared catalogue, 13 listening windows, six dated Pulse cards, corroboration checks and persisted review evidence, admin-only meter and CSV. Removed raw usage data and planner access from candidate responses. Tested build, browser suite and all 14 test:v11 suites in an isolated copy. New checks cover track switching, 390px overflow, session permissions, CSV, single-source rejection and two-source publication. No real provider calls or hosted deployments. Publisher chapter markers reviewed, playback alignment NOT VERIFIED. See agent-checklists/industry.md.

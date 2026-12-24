@@ -1,5 +1,7 @@
 import * as Audio from './recordings.js';
 import {applicationDB,getOne} from './db.js';
+import {usagePage,usageCSV} from './meter.js';
+import {library,industryFeed} from './industry.js';
 import * as Admin from './admin.js';
 import * as X from './hackathons.js';
 import * as R from './replication-lab.js';
@@ -16,6 +18,8 @@ import * as I from './identity-foundation.js';
 import * as A from './assessment-engine.js';
 import {ownNotifications,requestPrivacyOperation,recordConsent} from './operations-foundation.js';
 export const jsonResponse=(value,status=200,headers={})=>new Response(JSON.stringify(value),{status,headers:{'content-type':'application/json; charset=utf-8','cache-control':'no-store',...headers}});
+// Detailed provider metadata is retained with the evidence, never returned to the learner.
+function publicResult({provenance,...result}) {return result}
 export const sessionFrom=r=>(r.headers.get('cookie')||'').match(/(?:^|;\s*)ml_local_session=([a-f0-9]{64})(?:;|$)/)?.[1]||'';
 const sessionCookie=(s,secure)=>'ml_local_session='+s+'; Path=/; HttpOnly; SameSite=Strict'+(secure?'; Secure':'')+'; Max-Age='+(s?2592000:0);
 export async function localAPI(env,request){
@@ -35,7 +39,17 @@ export async function localAPI(env,request){
   if(path==='/v1/api/auth/verify'&&request.method==='POST'){const r=await I.consumeEmailVerification(env,body.token);return jsonResponse({user:r.user},200,{'set-cookie':sessionCookie(r.session,secureCookie)})}
   if(path==='/v1/api/auth/logout'&&request.method==='POST'){await I.revokeSession(env,session);return jsonResponse({signedOut:true},200,{'set-cookie':sessionCookie('',secureCookie)})}
   if(path==='/v1/api/auth/me'&&request.method==='GET'){const user=await I.sessionUser(env,session);return jsonResponse({user:user?{...user,platformAdmin:!!await getOne(applicationDB(env),'SELECT user_id FROM platform_admins WHERE user_id=? AND enabled=1',user.id)}:null})}
-  if(path==='/v1/api/ai/estimate'&&request.method==='GET')return jsonResponse(estimateUsage({mode:url.searchParams.get('mode')||'normal'}));
+  if(path==='/v1/api/industry'&&request.method==='GET'){
+    if(!await I.sessionUser(env,session))return jsonResponse({error:'Sign in required'},401);
+    return jsonResponse(industryFeed(url.searchParams.get('track')));
+  }
+  if(['/v1/api/ai/estimate','/v1/api/admin/meter','/v1/api/admin/library'].includes(path)&&request.method==='GET'){
+    try {await Admin.requireAdmin(env,session)} catch {return jsonResponse({error:'Administrator required'},403)}
+    if(path.endsWith('/library'))return jsonResponse(library);
+    if(path.endsWith('/estimate'))return jsonResponse(estimateUsage({mode:url.searchParams.get('mode')||'normal'}));
+    const data=await usagePage(env,session,Number(url.searchParams.get('page')));
+    return url.searchParams.get('format')==='csv'?usageCSV(data):jsonResponse(data);
+  }
   if(path==='/v1/api/assess'&&request.method==='GET')return jsonResponse(await A.listRankedVersions(env));
   if(path==='/v1/api/practice'&&request.method==='GET')return jsonResponse(await A.listPracticeVersions(env));
   if(path==='/v1/api/labs'&&request.method==='GET')return jsonResponse(R.describeLabs());
@@ -92,7 +106,7 @@ export async function localAPI(env,request){
   if(path==='/v1/api/learn/submit'&&request.method==='POST')return jsonResponse(await L.exercise(env,session,body.module,body.answer));
   if(path==='/v1/api/attempts'&&request.method==='POST')return jsonResponse(await A.beginAttempt(env,session,body.scenario,body.idempotencyKey,body.retryOf??null),201);
   const attempt=path.match(/^\/v1\/api\/attempts\/([a-f0-9]+)(?:\/(submit|evaluate|draft|run|calls\/[a-f0-9]+\/(start|turn|finish|retry|score)))?$/);
-  if(attempt){const [,id,action]=attempt;if(request.method==='GET'&&!action)return jsonResponse(await A.ownAttempt(env,session,id));if(request.method==='POST'){if(action==='run')return jsonResponse(await A.runTask(env,session,id,body));if(action==='draft')return jsonResponse(await A.saveDraft(env,session,id,body.answers));if(action==='submit')return jsonResponse(await A.submitAttempt(env,session,id,body.answers));if(action==='evaluate')return jsonResponse(await A.evaluateSubmission(env,session,id));if(action?.startsWith('calls/')){const [,cid,op]=action.split('/');const result=op==='retry'?await A.retryCall(env,session,id,cid):op==='score'?await A.scoreCall(env,session,id,cid):op==='start'?await A.startCall(env,session,id,cid):op==='turn'?await A.addCallTurn(env,session,id,cid,body.utterance):await A.finishCall(env,session,id,cid);return jsonResponse(result)}}}
+  if(attempt){const [,id,action]=attempt;if(request.method==='GET'&&!action)return jsonResponse(await A.ownAttempt(env,session,id));if(request.method==='POST'){if(action==='run')return jsonResponse(await A.runTask(env,session,id,body));if(action==='draft')return jsonResponse(await A.saveDraft(env,session,id,body.answers));if(action==='submit')return jsonResponse(await A.submitAttempt(env,session,id,body.answers));if(action==='evaluate')return jsonResponse(publicResult(await A.evaluateSubmission(env,session,id)));if(action?.startsWith('calls/')){const [,cid,op]=action.split('/');const result=op==='retry'?await A.retryCall(env,session,id,cid):op==='score'?await A.scoreCall(env,session,id,cid):op==='start'?await A.startCall(env,session,id,cid):op==='turn'?await A.addCallTurn(env,session,id,cid,body.utterance):await A.finishCall(env,session,id,cid);return jsonResponse(op==='score'?publicResult(result):result)}}}
   if(path==='/v1/api/notifications'&&request.method==='GET')return jsonResponse(await ownNotifications(env,session));
   if(path==='/v1/api/privacy'&&request.method==='POST')return jsonResponse(await requestPrivacyOperation(env,session,body.kind));
   if(path==='/v1/api/consent'&&request.method==='POST')return jsonResponse(await recordConsent(env,session,body.purpose,body.scope,body.version));

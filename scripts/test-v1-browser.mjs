@@ -138,6 +138,21 @@ try{
   await page.getByText('Link revoked.',{exact:true}).waitFor();
   await visitor.reload();
   await visitor.getByText(/Portfolio unavailable/).waitFor();
+  await page.goto(origin+'/workspace/learn');
+  const priorSize=page.viewportSize();
+  await page.setViewportSize({width:390,height:844});
+  const feed=page.locator('[data-feed]');
+  await feed.getByText('Recommended for you',{exact:true}).waitFor({timeout:5000});
+  await page.getByLabel('Industry track').selectOption('sdr');
+  await feed.getByText('More from this track (3)').waitFor({timeout:5000});
+  assert.equal(await feed.locator('article').count(),11);
+  await page.getByLabel('Industry track').selectOption('gtm');
+  await feed.getByText('Spot reporting overload').waitFor({timeout:5000});
+  assert.equal(await feed.locator('article').count(),8);
+  assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),'Mobile Learn overflow');
+  await page.reload();
+  await feed.getByText('Spot reporting overload').waitFor({timeout:5000});
+  await page.setViewportSize(priorSize);
   await page.goto(origin+'/workspace/learn/gtm');
   await page.locator('[data-action="open-lesson"]').first().click();
   await page.locator('dialog textarea').fill('A,D');
@@ -324,6 +339,18 @@ try{
   const memberLayout=await page.evaluate(()=>({sidebar:document.querySelector('.app-sidebar').getBoundingClientRect(),header:document.querySelector('.app-header-bar').getBoundingClientRect(),cta:getComputedStyle(document.querySelector('.app-btn-primary')).color}));
   assert.ok(memberLayout.header.left>=memberLayout.sidebar.right,'Member header overlaps sidebar');
   assert.notEqual(memberLayout.cta,'rgb(61, 92, 235)','Primary CTA text must contrast with its background');
+  // Only promote the synthetic test identity in this disposable database.
+  await signInModern('/workspace','meter-test@example.invalid');
+  const {DatabaseSync}=await import('node:sqlite');
+  const fixtureDb=new DatabaseSync(join(temp,'application.sqlite'));
+  try {
+    fixtureDb.prepare("INSERT INTO platform_admins(user_id) SELECT id FROM users WHERE email=?").run('meter-test@example.invalid');
+  } finally {fixtureDb.close()}
+  await page.goto(origin+'/v1/');
+  await page.getByRole('button',{name:'Admin',exact:true}).click({timeout:5000});
+  await page.getByText('No AI activity recorded.').waitFor({timeout:5000});
+  await page.getByRole('heading',{name:'Industry Intelligence Library'}).waitFor({timeout:5000});
+  await page.getByRole('button',{name:'Sign out',exact:true}).click();
   const legacyRoot=await page.goto(origin+'/v1/');
   const rootHeaderHeight=await page.locator('header').evaluate(el=>el.getBoundingClientRect().height);
   assert.ok(rootHeaderHeight<320,'Legacy workspace navigation makes an excessively tall header');

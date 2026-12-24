@@ -1,3 +1,4 @@
+import {mountIndustry} from './industry'
 import type { ConnectAppBridge, User } from './types'
 import {
   esc, fmtDate, handleRouteError, liveErrorBox, liveHead, liveMain, newIdempotencyKey, parseJson, slugify,
@@ -59,7 +60,14 @@ async function learnOverview(root: HTMLElement, bridge: ConnectAppBridge, signal
     liveMain(root, `
       ${liveHead('Learn', 'Learning paths', 'Structured paths with lessons, objective exercises and recorded evidence. Pick up where you stopped.')}
       <div class="ml-live-grid two">${cards}</div>
+      <section data-industry class="ml-live-stack">
+        <div class="ml-live-row"><h2>Learn from the Best</h2>
+          <label>Track <select class="ml-live-input" aria-label="Industry track"><option value="sdr">SDR</option><option value="gtm">GTM Engineering</option></select></label>
+        </div>
+        <div data-feed aria-live="polite" class="ml-live-stack"></div>
+      </section>
     `)
+    mountIndustry(main,list,signal)
   } catch (err) {
     handleRouteError(root, err, bridge, () => signal.aborted)
   }
