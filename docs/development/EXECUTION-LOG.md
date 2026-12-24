@@ -1,5 +1,9 @@
 # MeritLane V1 Launch Execution Log
 
+## Candidate journey after 27ca34a
+
+VERIFIED — build, TypeScript, test:v11, test:v1:browser, test-deployment.mjs and diff check passed locally. Fixed blank edit content. The browser used local OTP, completed the GTM lesson and practice evaluation, published selected workflow text, opened the link in a separate signed-out 390px browser, edited privately and revoked access. Sample creation checks submission ownership, practice scope, result presence and snapshot digest. No formal certification implied. Hosted login BLOCKED by missing mail settings. No deployment or real messages.
+
 ## Talent-first portfolio and capacity
 
 - Baseline f96c608 clean. Added migration 0015 and an opt-in public portfolio independent of company membership. One replaceable link per user, one to six candidate documents. Raw evidence stays private. Browser checks covered mobile anonymous viewing, private edits and revocation. HTTP tests rejected foreign samples, missing consent and source evidence, replaced links and deleted work.

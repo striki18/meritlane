@@ -1,5 +1,9 @@
 # Agent Checklist — Feature Implementation
 
+## Journey follow-up
+
+VERIFIED — clean codex/frontend-integration at 27ca34a. Inspected learningRoutes, submission snapshots, private work and publication filtering. Preserve all assessment gates. Test the GTM lesson through anonymous viewing and revocation. Hosted verification BLOCKED by missing mail settings.
+
 **Task scope:** Implement a new feature in the MeritLane V1.1 application. Must follow master specification order (B1 → B2 → … → B9).
 
 **Explicit prohibitions:**

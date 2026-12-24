@@ -369,6 +369,10 @@ export async function requestPrivacy(kind: 'export' | 'delete') {
 
 /* ━━━ Organizations (company) ━━━ */
 
+export function savePractice(attemptId: string) {
+  return apiRequest('/practice/save', { method:'POST', body:JSON.stringify({attemptId}) })
+}
+
 export function portfolio(body?: object) {
   return apiRequest('/portfolio', body ? { method: 'POST', body: JSON.stringify(body) } : { method: 'GET' })
 }

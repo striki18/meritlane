@@ -10,7 +10,7 @@ import * as H from './hiring.js';
 import * as C from './company.js';
 import * as O from './organization-foundation.js';
 import * as T from './talent.js';
-import {readPortfolio,managePortfolio} from './portfolio.js';
+import {readPortfolio,managePortfolio,savePractice} from './portfolio.js';
 import * as L from './learning.js';
 import * as I from './identity-foundation.js';
 import * as A from './assessment-engine.js';
@@ -24,6 +24,7 @@ export async function localAPI(env,request){
   // Mutations must originate from the same origin (checked against the public origin when behind HTTPS proxy).
   if(request.method!=='GET'&&request.method!=='HEAD'&&request.headers.get('origin')!==url.origin)return jsonResponse({error:'Origin rejected'},403);
   const body=request.method==='POST'?await request.json():{};
+  if(path==='/v1/api/practice/save'&&request.method==='POST')return jsonResponse(await savePractice(env,session,body.attemptId));
   if(path==='/v1/api/portfolio/view'&&request.method==='POST'){
     const result=await readPortfolio(env,body.token);
     return result?jsonResponse(result):jsonResponse({error:'Portfolio unavailable'},404);

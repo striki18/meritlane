@@ -83,6 +83,14 @@ async function learnDetail(root: HTMLElement, path: string, bridge: ConnectAppBr
     if (!btn) return
     const action = btn.getAttribute('data-action')
     if (action === 'back-learn') { bridge.navigate('/workspace/learn'); return }
+    if (action === 'apply-lesson') {
+      void api.getPractice().then((cases:any[]) => {
+        if (signal.aborted) return
+        const first = cases.find(c=>c.track===target.id && Number(c.level)===1)
+        bridge.navigate(first ? '/workspace/practice/'+encodeURIComponent(first.id) : '/workspace/practice')
+      }).catch(()=>announce('Could not load practice. Try again.'))
+      return
+    }
     if (action === 'open-path') { bridge.navigate('/workspace/learn/' + encodeURIComponent(btn.getAttribute('data-path') || '')); return }
     if (action === 'open-lesson') {
       const moduleId = btn.getAttribute('data-module') || ''
@@ -145,6 +153,7 @@ async function learnDetail(root: HTMLElement, path: string, bridge: ConnectAppBr
     const done = modules.filter((m: any) => m.state === 'assessed' || m.state === 'practised').length
     liveMain(root, `
       ${liveHead(target.beginner ? 'Beginner guide' : 'Learning path', target.title || target.id, `${esc(target.track || target.id)} track · ${modules.length} modules · ${done} practised or assessed`, `<button type="button" class="ml-live-btn alt" data-action="back-learn">All learning paths</button>`)}
+      ${done && ['gtm','sdr'].includes(target.id) ? `<div class="ml-live-card"><p>${target.id==='gtm'?'Build an outbound workflow and explain your safeguards.':'Choose target accounts and write a handoff for your team.'} After evaluation, save a private sample to My Work.</p><button type="button" class="ml-live-btn" data-action="apply-lesson">Apply in practice</button></div>` : ''}
       ${rawId !== target.id ? `<div class="ml-live-success">Opened the live "${esc(target.title || target.id)}" path. Legacy path addresses now map to the current catalogue.</div>` : ''}
       <div class="ml-live-stack">
         ${modules.length ? modules.map((m: any) => `
@@ -239,6 +248,13 @@ async function practiceDetail(root: HTMLElement, path: string, bridge: ConnectAp
     if (action === 'back-practice') { bridge.navigate('/workspace/practice'); return }
     if (action === 'open-scenario') { bridge.navigate('/workspace/practice/' + encodeURIComponent(btn.getAttribute('data-scenario') || '')); return }
     if (busy) return
+    if (action === 'save-sample') {
+      busy = true
+      void api.savePractice(attemptData.attempt.id).then(()=>{
+        if (!signal.aborted) bridge.navigate('/workspace/work')
+      }).catch(fail).finally(()=>{busy=false})
+      return
+    }
     if (action === 'begin') {
       void (async () => {
         if (!scenario) return
@@ -282,6 +298,7 @@ async function practiceDetail(root: HTMLElement, path: string, bridge: ConnectAp
           for (const task of attemptData.brief.tasks || []) {
             if (!String(answers[task.id] ?? '').trim()) throw new Error('Every assigned task needs a deliverable before submission.')
           }
+          await api.saveDraft(attemptData.attempt.id, answers)
           await api.submitAttempt(attemptData.attempt.id, answers)
           announce('Submission recorded. It is now frozen for scoring.')
           await reloadAttempt()
@@ -411,16 +428,19 @@ async function practiceDetail(root: HTMLElement, path: string, bridge: ConnectAp
       ${liveHead('Practice attempt', scenario?.title || 'Practice assessment', `${esc(String(scenario?.track || '').toUpperCase())} · Level ${esc(scenario?.level ?? '—')} · Attempt ${esc(attempt.id || '')} · State: ${esc(attempt.state || '')}${attempt.deadline ? ' · Deadline ' + esc(fmtDate(attempt.deadline)) : ''}`, `<div class="ml-live-actions"><button type="button" class="ml-live-btn alt" data-action="back-practice">All practice</button><button type="button" class="ml-live-btn alt" data-action="refresh-attempt">Refresh attempt</button></div>`)}
       <div class="ml-live-card">
         <p class="ml-live-section-title">Submission tasks</p>
+        ${brief.sqlSchema ? `<details><summary>SQL tables and sample data</summary><pre style="overflow:auto;max-height:18rem">${esc(JSON.stringify({tables:brief.sqlSchema,rows:brief.sqlDataset},null,2))}</pre></details>` : ''}
+        ${brief.workbench ? `<details><summary>Workflow rules and examples</summary><pre style="overflow:auto;max-height:18rem">${esc(JSON.stringify(brief.workbench,null,2))}</pre></details>` : ''}
         <p class="ml-live-muted">${esc(brief.description || '')} ${brief.minutes ? `Time limit: ${esc(brief.minutes)} minutes.` : ''}</p>
         ${active ? `<div class="ml-live-form">${tasksHtml}
           <div class="ml-live-actions">
             <button type="button" class="ml-live-btn alt" data-action="save-draft">Save draft</button>
-            <button type="button" class="ml-live-btn" data-action="submit-attempt">Submit submission</button>
+            <button type="button" class="ml-live-btn" data-action="submit-attempt">Submit for assessment</button>
           </div></div>` : `<div class="ml-live-form">${tasksHtml}<p class="ml-live-muted">This submission is frozen because the attempt is ${esc(attempt.state || 'no longer active')}.</p></div>`}
       </div>
       ${callsHtml}
       ${attempt.state !== 'active' ? `<div class="ml-live-card"><div class="ml-live-row"><p class="ml-live-section-title">Scoring</p><button type="button" class="ml-live-btn" data-action="evaluate-attempt">${attempt.state === 'evaluated' ? 'Show evaluation result' : 'Evaluate submission'}</button></div><p class="ml-live-muted">Evaluation is deterministic where objective checks are available and marks qualitative dimensions for review when no evaluator provider is configured.</p></div>` : ''}
       ${resultHtml()}
+      ${attempt.state==='evaluated' && ['gtm','sdr'].includes(scenario?.track) ? `<div class="ml-live-card"><p>Keep your ${scenario.track==='gtm'?'workflow and safeguards':'account selection, outreach and handoff'} as a private work sample. You can preview it before sharing.</p><button type="button" class="ml-live-btn" data-action="save-sample">Save to My Work</button></div>` : ''}
     `)
   }
 

@@ -470,13 +470,14 @@ async function myWork(root: HTMLElement, user: User, bridge: ConnectAppBridge, s
       result.textContent = 'Loading samples…'
       try {
         show(await api.portfolio())
-        const items = (await api.listWork('')).filter((w:any)=>!w.source_type)
+        const items = (await api.listWork('')).filter((w:any)=>!w.source_type || w.source_type==='practice')
         options.replaceChildren()
         for (const w of items) {
           const row = document.createElement('div')
           row.innerHTML = `<label><input type="checkbox" disabled> ${esc(w.title)} · v${esc(w.version)}</label>
             <button type="button" class="ml-live-btn alt">Preview sample</button><pre style="white-space:pre-wrap;overflow-wrap:anywhere;max-height:16rem;overflow:auto"></pre>`
           const input = row.querySelector('input')!
+          if (w.source_type==='practice' && w.version===1) row.append('The original practice title and submission date will appear with this sample.')
           row.querySelector('button')!.onclick = async () => {
             try {
               const v = (await api.getWork(w.id)).versions.find((x:any)=>x.id===w.version_id)
@@ -627,7 +628,7 @@ async function myWork(root: HTMLElement, user: User, bridge: ConnectAppBridge, s
               { name: 'title', label: 'Title', value: item.title || '' },
               { name: 'folder', label: 'Folder', value: item.folder || '', required: false },
               { name: 'tags', label: 'Tags', value: (Array.isArray(tags) ? tags : []).join(', '), required: false, hint: 'Comma-separated, up to 20 tags' },
-              { name: 'content', label: 'Content', multiline: true, value: item.content || '' },
+              { name: 'content', label: 'Content', multiline: true, value: latestContent(detail.versions) },
             ],
             action: 'Save new version',
             submit: async (data) => {
@@ -636,6 +637,8 @@ async function myWork(root: HTMLElement, user: User, bridge: ConnectAppBridge, s
                 title: (data.title || '').trim(), folder: (data.folder || '').trim(), tags: nextTags, content: data.content || '',
               })
               announce('Work item updated.')
+              const panel = main.querySelector<HTMLDetailsElement>('[data-public]')
+              if (panel) panel.open = false
               await loadList()
               return 'New version saved.'
             },

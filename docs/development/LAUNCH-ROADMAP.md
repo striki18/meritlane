@@ -19,6 +19,8 @@ Plan for 200–500 daily users and 20–50 simultaneous sessions. Select no host
 
 ## Talent-first implementation checkpoint
 
+VERIFIED locally — GTM eligible outbound lesson through level-one practice, submission, evaluation, private workflow and safeguards, explicit publication, signed-out mobile reading, editing and revocation. Original sample attribution confirms submission origin only. Next validate with a hosted candidate, a real email inbox, LinkedIn link handling and an SDR buyer session. Defer unrelated expansion.
+
 VERIFIED locally — candidate documents can be previewed, published by version and revoked. Link recipients need no account. External platform handling and verified assessment extracts remain NOT VERIFIED. The first two local capacity runs passed at 20 and 50 clients. Next measure sustained workbench and recording traffic on a candidate host, verify recovery and test email bursts before selection.
 
 ## Earlier staging checkpoint

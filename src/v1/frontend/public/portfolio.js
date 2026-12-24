@@ -17,11 +17,12 @@ async function render(){
     if(token!==location.hash.slice(1)) return;
     append(root,'h1',data.byline);
     append(root,'p','Selected by the candidate · '+new Date(data.published).toLocaleDateString());
-    append(root,'p','The name and work samples are supplied by the candidate. MeritLane has not independently assessed these samples.');
+    append(root,'p','The candidate supplies the public name. A practice record confirms the source of a sample only. It does not certify a passing score or employment history.');
     for(const [i,item] of data.items.entries()){
       const card=append(root,'article','');
       append(card,'small','SAMPLE '+(i+1)+'  /  VERSION '+item.version);
       append(card,'h2',item.title);
+      append(card,'p',item.practice ? 'Matched to original practice submission · '+item.practice+' · '+new Date(item.submitted).toLocaleDateString() : 'Candidate-provided sample');
       append(card,'pre',item.content);
     }
   } catch {
